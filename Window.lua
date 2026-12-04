@@ -288,6 +288,7 @@ arrow(index,760,-7,"Down",function() turnPage(1) end)
 local function pageWheel(_,delta) turnPage(delta>0 and -1 or 1) end
 index:SetScript("OnMouseWheel",pageWheel)
 local mode,detail="catalog",nil
+local brdRoute
 local function selectMode(m)
     mode,detail=m,nil
     D.refresh(true)
@@ -310,6 +311,7 @@ for i=1,6 do
     card:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight","ADD")
     card:SetScript("OnClick",function(self)
         D.selected=self.key
+        brdRoute=nil
         selectMode("group")
     end)
     card:EnableMouseWheel(true)
@@ -320,6 +322,15 @@ local scoringTarget=label(window,"GameFontHighlightSmall",19,-288)
 scoringTarget:SetWidth(232)
 local right=list(window,280,-154,512,10,30)
 local backToCatalog=button(window,L.dungeons,13,-245,242,function() selectMode("catalog") end)
+local emperor=button(window,L.emperorRoute,13,-315,242,function()
+    brdRoute=nil
+    selectMode("group")
+end)
+local full=button(window,L.fullBRD,13,-346,242,function()
+    brdRoute="full"
+    selectMode("group")
+end)
+local race=button(window,L.raceRoute,13,-381,242,function() D.raceBRD(brdRoute) end)
 local groups=button(window,L.groups,82,-53,113,function() selectMode("catalog") end)
 local individual=button(window,L.individual,199,-53,113,function() selectMode("points") end)
 local share=button(window,L.share,627,-463,157,function()
@@ -368,7 +379,13 @@ function D.refresh(reset)
     sideTitle:SetText(isGroup and L.dungeons or L.scoring)
     scoreHelp:SetShown(not isGroup)
     scoringTarget:SetShown(isGroup)
-    if isGroup then scoringTarget:SetText(L.scoreTarget.."  "..D.clock(D.scoreTarget(D.selected))) end
+    local brd=isGroup and D.selected=="brd"
+    local route=brd and brdRoute or nil
+    emperor:SetShown(brd)
+    full:SetShown(brd)
+    local live=DungeonChromieSession
+    race:SetShown(brd and live and live.key=="brd" and not live.done and not live.outside and live.route~=route or false)
+    if isGroup then scoringTarget:SetText(L.scoreTarget.."  "..D.clock(D.scoreTarget(D.selected,route))) end
     banner:SetShown(isGroup)
     if isGroup then
         locationArt(selectedArt,D.selected)
@@ -395,8 +412,8 @@ function D.refresh(reset)
             rows[#rows+1]=row(b.name,false,nil,D.clock(b.at),b.duration and D.clock(b.duration) or "—",b.id or "")
         end
     else
-        title:SetText(D.byKey[D.selected].name)
-        for i,r in ipairs(D.board(D.selected)) do
+        title:SetText(brd and (route=="full" and L.fullBRD or L.emperorRoute) or D.byKey[D.selected].name)
+        for i,r in ipairs(D.board(D.selected,route)) do
             local names={}
             for _,m in ipairs(r.members) do names[#names+1]=playerLabel(m) end
             rows[#rows+1]=row(("%d.   %s"):format(i,table.concat(names,"   ")),i==1,function()
@@ -420,6 +437,8 @@ window:SetScript("OnShow",function()
     D.refresh(true)
 end)
 local function toggle()
+    local r=DungeonChromieSession
+    if r and not r.start then r.hidePrompt=nil end
     window:SetShown(not window:IsShown())
 end
 
@@ -467,12 +486,31 @@ bossName:SetWordWrap(true)
 local delta=label(hud,"GameFontHighlightSmall",208,-78)
 delta:SetWidth(64)
 delta:SetJustifyH("RIGHT")
+local start=button(hud,L.startRun,12,-30,180,D.startRun)
+local dismiss=CreateFrame("Button",nil,hud,"UIPanelCloseButton")
+dismiss:SetPoint("TOPRIGHT",-2,-2)
+dismiss:SetScript("OnClick",function()
+    local r=DungeonChromieSession
+    if r and not r.start then r.hidePrompt=true; hud:Hide() end
+end)
 local shownSplit
 C_Timer.NewTicker(.25,function()
     local r=DungeonChromieSession
-    hud:SetShown(r~=nil and not r.outside)
+    hud:SetShown(r~=nil and not r.outside and (r.start~=nil or not r.hidePrompt))
     if not r or r.outside then return end
-    zone:SetText(r.key and D.byKey[r.key].name or r.zone)
+    zone:SetText(r.key=="brd" and (r.route=="full" and L.fullBRD or L.emperorRoute) or (r.key and D.byKey[r.key].name or r.zone))
+    local pending=r.start==nil
+    start:SetShown(pending)
+    dismiss:SetShown(pending)
+    timer:SetShown(not pending)
+    target:SetShown(not pending)
+    bossName:SetShown(not pending)
+    delta:SetShown(not pending)
+    if pending then
+        bossFace:Hide()
+        hud:SetHeight(65)
+        return
+    end
     local last=r.splits[#r.splits]
     local elapsed=r.done and last and last.at or math.max(0,GetServerTime()-r.start)
     timer:SetText(D.clock(elapsed)..(r.done and "   "..L.finish or ""))

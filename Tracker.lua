@@ -115,7 +115,7 @@ end
 function D.noteSpec(guid,spec)
     specs[guid]=spec
     local r=DungeonChromieSession
-    if r and not r.done then
+    if r and r.start and not r.done then
         for _,m in ipairs(r.members) do if m.guid==guid then m.spec=spec end end
     end
 end
@@ -124,7 +124,7 @@ end
 local requested,attempted=nil,{}
 C_Timer.NewTicker(3,function()
     local r=DungeonChromieSession
-    if not r or r.done or r.outside or not NotifyInspect or not CanInspect or
+    if not r or not r.start or r.done or r.outside or not NotifyInspect or not CanInspect or
         InCombatLockdown() or (InspectFrame and InspectFrame:IsShown()) then return end
     for i=1,4 do
         local unit="party"..i
@@ -142,9 +142,18 @@ local function choose(key)
     local r=DungeonChromieSession
     r.key=key
     r.target=D.board(key)[1]
-    if D.requestRecord then D.requestRecord(key,r.target) end
+    if r.start and D.requestRecord then D.requestRecord(key,r.target) end
     D.selected=key
     if D.refresh then D.refresh() end
+end
+function D.raceBRD(route)
+    local r=DungeonChromieSession
+    if not r or r.key~="brd" or r.done or r.outside then return end
+    r.route=route
+    r.delta=nil
+    r.target=D.board("brd",route)[1]
+    if r.start then D.requestRecord("brd",r.target,route) end
+    D.refresh()
 end
 function D.chooseWing(key)
     local r=DungeonChromieSession
@@ -152,11 +161,28 @@ function D.chooseWing(key)
         (r.unknown or D.byKey[key].map==r.map) then choose(key) end
 end
 
+function D.startRun()
+    local r=DungeonChromieSession
+    if not r or r.start or r.done or r.outside then return end
+    local name,kind,_,_,_,_,_,map=GetInstanceInfo()
+    if kind~="party" or IsInRaid() or name~=r.zone or map~=r.map then return end
+    r.start=now()
+    r.members=members()
+    if r.key then
+        r.target=D.board(r.key,r.route)[1]
+        D.requestRecord(r.key,r.target,r.route)
+    else
+        D.say(L.pickWing)
+    end
+    D.requestSpecs()
+    D.refresh()
+end
+
 local function zone()
     local name,kind,_,_,_,_,_,map=GetInstanceInfo()
     local r=DungeonChromieSession
     if kind~="party" or IsInRaid() then
-        if r then r.outside=r.outside or now() end
+        if r and r.start then r.outside=r.outside or now() else DungeonChromieSession=nil end
         encounters,bossUnits={},{}
         return
     end
@@ -164,7 +190,7 @@ local function zone()
         (not r.outside or (not r.done and now()-r.outside<1800)) then
         r.outside=nil
         if not r.done and r.key then
-            local best=D.board(r.key)[1]
+            local best=D.board(r.key,r.route)[1]
             if (r.target and r.target.id)~=(best and best.id) then r.delta=nil end
             r.target=best
         end
@@ -172,11 +198,9 @@ local function zone()
     end
     specs,attempted,requested={},{},nil
     local choices=D.candidates(name,map)
-    DungeonChromieSession={start=now(),map=map,zone=name,members=members(),splits={},unknown=#choices==0}
+    DungeonChromieSession={map=map,zone=name,members={},splits={},unknown=#choices==0}
     encounters,bossUnits={},{}
-    if #choices==1 then choose(choices[1].key)
-    else D.say(L.choose) end
-    if D.requestSpecs then D.requestSpecs() end
+    if #choices==1 then choose(choices[1].key) end
 end
 
 local function finish()
@@ -202,7 +226,7 @@ end
 
 local function split(id,name,start,guid)
     local r=DungeonChromieSession
-    if not r or r.outside or r.done then return end
+    if not r or not r.start or r.outside or r.done then return end
     local at=math.max(1,now()-r.start)
     local last=r.splits[#r.splits]
     if last and last.name==name and math.abs(last.at-at)<=4 then
@@ -221,7 +245,7 @@ end
 
 local function encounterKill(id,name)
     local r=DungeonChromieSession
-    if not r or r.outside or r.done then return end
+    if not r or not r.start or r.outside or r.done then return end
     local key=D.finalEncounter[id]
     local final=key and (key==r.key or (not r.key and D.byKey[key].map==r.map))
     if final and not r.key then choose(key) end
@@ -234,7 +258,7 @@ local function npcID(guid)
 end
 local function observe()
     local r=DungeonChromieSession
-    if not r or r.outside or r.done then return end
+    if not r or not r.start or r.outside or r.done then return end
     for i=1,5 do
         local guid=UnitGUID("boss"..i)
         if guid then bossUnits[guid]=bossUnits[guid] or now() end
@@ -242,7 +266,7 @@ local function observe()
 end
 local function combat()
     local r=DungeonChromieSession
-    if not r or r.outside or r.done then return end
+    if not r or not r.start or r.outside or r.done then return end
     local _,event,_,src,_,_,_,dst,name=CombatLogGetCurrentEventInfo()
     if event=="UNIT_DIED" then
         local npc=npcID(dst)
@@ -271,7 +295,7 @@ end
 
 local function roster()
     local r=DungeonChromieSession
-    if not r or r.outside or r.done then return end
+    if not r or not r.start or r.outside or r.done then return end
     local current=members()
     -- Allow loading party units to resolve before the first fight.
     if #r.splits==0 and not next(encounters) and now()-r.start<=15 then r.members=current return end
@@ -323,6 +347,8 @@ events:SetScript("OnEvent",function(_,event,...)
     elseif event=="COMBAT_LOG_EVENT_UNFILTERED" then combat()
     elseif event=="ENCOUNTER_START" then
         local id=...
+        local r=DungeonChromieSession
+        if not r or not r.start or r.outside or r.done then return end
         encounters[id]=now()
         observe()
     elseif event=="ENCOUNTER_END" then

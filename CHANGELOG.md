@@ -1,5 +1,11 @@
 # DungeonChromie
 
+## 1.1.0-beta1
+
+- Click **Start** inside a dungeon when your party is ready. The timer and boss splits begin at that moment. You can dismiss the prompt for a casual visit and bring it back from the minimap.
+- Blackrock Depths now has **Emperor Run** and **Full Clear** leaderboards. The 200-point targets are 60 minutes to defeat the Emperor and 120 minutes to finish all 19 required encounters.
+- A qualifying full clear appears on both boards. Only your highest BRD score contributes to your individual total. Existing runs qualify when their recorded boss splits confirm the required encounters.
+
 ## 1.0.0-beta2
 
 - Individual points now compare each clear with a fixed target for its dungeon or wing. Existing records use the new scoring automatically. Open a dungeon card to see the target for 200 points.

@@ -8,9 +8,9 @@ La interfaz utiliza el idioma del cliente. Incluye inglés, alemán, español (E
 
 ## Jugar una contrarreloj
 
-1. Entra en una mazmorra con tu grupo. El reloj comienza al entrar y consulta la mejor marca conocida en tu historial, grupo y hermandad. En mapas con varias alas, selecciona el ala y pulsa **Correr esta ala** para ver el objetivo desde el principio. El reloj sigue contando mientras eliges.
+1. Entra en una mazmorra con tu grupo. Pulsa **Iniciar** en el panel para poner el reloj a cero y consultar la mejor marca conocida. Puedes cerrar el aviso con la **X** y recuperarlo desde el botón del minimapa. En mapas con varias alas, selecciona el ala y pulsa **Correr esta ala** para ver el objetivo desde el principio. Puedes elegir antes de iniciar.
 2. El panel muestra vuestro tiempo y cuánto falta para el récord. Al matar un jefe muestra su nombre y retrato, y la diferencia respecto al mismo parcial del grupo más rápido, cuando está disponible. Si aún no hay récord, la primera carrera válida establece la referencia.
-3. Al derrotar al jefe final se guarda el tiempo desde la entrada, incluidos desplazamientos, wipes y rares. Cada encuentro completado conserva su tiempo acumulado y, si el cliente comunicó el inicio, la duración del combate. Puedes mover el cronómetro arrastrándolo.
+3. Al derrotar al jefe final se guarda el tiempo desde que pulsaste **Iniciar**, incluidos desplazamientos, wipes y rares. Cada encuentro completado conserva su tiempo acumulado y, si el cliente comunicó el inicio, la duración del combate. Puedes mover el cronómetro arrastrándolo.
 4. Abre **Grupos**, elige una mazmorra y pulsa una marca para ver nombres, razas, especializaciones, niveles y parciales. Todas las composiciones comparten la misma clasificación para esa mazmorra. Cada intento terminado puede aparecer en ella.
 
 Se clasifican grupos de dos a cinco jugadores que mantienen sus integrantes durante la carrera. Tu especialización se calcula a partir de la rama con más puntos en la configuración activa y se actualiza al cambiar tus talentos. En caso de empate prevalece la primera rama en el orden del árbol. Para los demás integrantes, el addon usa la especialización que comunica el compañero o la inspección cuando el cliente la facilita. Si queda «Sin determinar», el compañero puede usar `/dchromie spec Escarcha` en su copia y `/dchromie spec auto` para volver a la detección automática. El tiempo y el progreso sobreviven a `/reload`. Una salida breve de un intento en curso conserva el crono al volver al mismo mapa y ala.
@@ -18,6 +18,12 @@ Se clasifican grupos de dos a cinco jugadores que mantienen sus integrantes dura
 ## Puntos y marcas compartidas
 
 **Individual** suma la mejor puntuación de cada personaje por mazmorra o ala. Igualar su referencia vale 200 puntos. Se calcula como `max(1, floor(200 × referencia / tiempo del grupo))`, con ambos tiempos en la misma unidad. En Scholomance, 50:00 vale 200 puntos y 40:00 vale 250. Las marcas antiguas se recalculan al abrir el ranking. Las referencias son fijas para todos los usuarios de la misma versión.
+
+### Rutas de Profundidades de Roca Negra
+
+**Al Emperador** incluye todas las carreras que terminan con Thaurissan (referencia de 60:00). **Completo** exige 19 encuentros en la misma carrera, con el Emperador como jefe final (referencia inicial de 120:00). Una limpieza verificada aparece en ambas tablas. Para **Individual** solo se suma la mejor aportación de BRD. Completar la ruta en 117:00 otorga 205 puntos.
+
+La lista requerida es Gerstahn, Roccor, Grebmar, Círculo de la Ley (cualquier variante ordinaria), Loregrain, Incendius, Stilgiss, Fineous, Bael’Gar, Angerforge, Argelmach, Hurley, Phalanx, Ribbly, Plugger, Flamelash, Los Siete, Magmus y Thaurissan. Se puede rescatar a Moira. Los rares y las escoltas son opcionales. Los parciales guardados, también los recibidos de otros jugadores, determinan la categoría. Dentro de BRD puedes abrir la ficha, elegir la categoría y pulsar **Correr esta ruta** para comparar el cronómetro con su récord.
 
 ### Referencias de puntuación
 
@@ -49,7 +55,8 @@ Calibración del 4 de diciembre de 2026. La duración recoge parte de la dificul
 | Maraudon | 60:00 | Registro |
 | Templo Sumergido | 65:00 | Grabaciones |
 | Prisión de Alcaz | 30:00 | Guía |
-| Profundidades de Roca Negra | 60:00 | Provisional |
+| Profundidades de Roca Negra · Al Emperador | 60:00 | Provisional |
+| Profundidades de Roca Negra · Completo | 120:00 | Provisional |
 | Bastión Faucenegra | 60:00 | Guía |
 | La Masacre · Este | 30:00 | Grabaciones |
 | La Masacre · Oeste | 45:00 | Grabaciones |
@@ -66,7 +73,7 @@ Calibración del 4 de diciembre de 2026. La duración recoge parte de la dificul
 - **Registro** usa la mediana pública como orientación, redondeada a cinco minutos. En la consulta había cuatro carreras en Zul’Farrak (88 min) y tres en Maraudon (61 min). [Registros de Scarlet, modalidad normal](https://scarletweb.io/dungeons?ruleset=normal)
 - **Provisional** indica una decisión de calibración con evidencia insuficiente o poco comparable. Para Sima Ígnea había solo dos carreras del mismo personaje en Scarlet. En BRD se puntúa llegar al Emperador aunque se omitan jefes opcionales. En UBRS se descartó una grabación de diez jugadores y para Stratholme Vivos faltaba una muestra separada fiable.
 
-Cada instalación conserva su historial en SavedVariables. Los resultados nuevos se envían a los usuarios conectados del grupo y de la hermandad. Al detectar a un jugador amistoso por su placa de nombre, al seleccionarlo o al pasar el ratón por encima, DungeonChromie envía un saludo por el canal de addons. Si el otro jugador también lo tiene, ambos comparan por páginas los identificadores de sus carreras y solicitan los resultados que les faltan. Esto también permite transmitir a un tercero marcas aprendidas de otro jugador. Los saludos se espacian y los envíos esperan durante los bloqueos del chat del juego. En grupo y hermandad también se comparan los historiales. Al entrar en una mazmorra se solicita su mejor marca conocida. **Compartir marca** permite enviar una carrera anterior desde su ficha. El alcance del ranking depende de las marcas intercambiadas entre jugadores. El protocolo confía en los clientes y carece de verificación central.
+Cada instalación conserva su historial en SavedVariables. Los resultados nuevos se envían a los usuarios conectados del grupo y de la hermandad. Al detectar a un jugador amistoso por su placa de nombre, al seleccionarlo o al pasar el ratón por encima, DungeonChromie envía un saludo por el canal de addons. Si el otro jugador también lo tiene, ambos comparan por páginas los identificadores de sus carreras y solicitan los resultados que les faltan. Esto también permite transmitir a un tercero marcas aprendidas de otro jugador. Los saludos se espacian y los envíos esperan durante los bloqueos del chat del juego. En grupo y hermandad también se comparan los historiales. Al iniciar una carrera se solicita su mejor marca conocida. **Compartir marca** permite enviar una carrera anterior desde su ficha. El alcance del ranking depende de las marcas intercambiadas entre jugadores. El protocolo confía en los clientes y carece de verificación central.
 
 ## Instalar y publicar
 

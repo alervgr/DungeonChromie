@@ -35,10 +35,10 @@ function D.requestSpecs()
     send(partyChannel(),"Q")
     D.shareSpec()
 end
-function D.requestRecord(key,record)
+function D.requestRecord(key,record,route)
     local limit=record and record.total or 0
-    send(partyChannel(),"R",key,limit)
-    if IsInGuild() then send("GUILD","R",key,limit) end
+    send(partyChannel(),"R",key,limit,route)
+    if IsInGuild() then send("GUILD","R",key,limit,route) end
 end
 local function transmit(r,ch,target)
     if not ch then return end
@@ -136,7 +136,7 @@ local function receive(msg,ch,sender)
     local op,t,a,b,c,d,e,class=strsplit("\t",msg)
     if syncMessage(op,ch,sender,t,a,b) then return end
     if op=="R" and ch~="WHISPER" and D.byKey[t] and integer(a,0,604800) then
-        local best=D.board(t)[1]
+        local best=D.board(t,t=="brd" and b=="full" and "full" or nil)[1]
         if best and (tonumber(a)==0 or best.total<tonumber(a)) then transmit(best,ch) end
         return
     end

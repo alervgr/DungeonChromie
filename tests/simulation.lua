@@ -99,6 +99,26 @@ local function hudField(value,field)
         if type(frame.kind)=="table" and frame.kind.frameName=="DungeonChromieTimer" and rawget(frame,field)==value then return frame end
     end
 end
+env.clock=900
+enter()
+tickers[.25]()
+local startButton
+for _,f in ipairs(frames) do
+    if rawget(f,"caption") and f.caption.text==D.L.startRun then startButton=f end
+end
+assert(startButton and startButton:IsShown())
+kill(2801,"Gandling",30)
+event("GROUP_ROSTER_UPDATE")
+enter()
+assert(not DungeonChromieSession.start and #DungeonChromieSession.splits==0 and #D.board("scholo")==0)
+leave()
+assert(not DungeonChromieSession)
+enter()
+env.clock=1000
+startButton:OnClick()
+env.clock=1001
+startButton:OnClick()
+assert(DungeonChromieSession.start==1000)
 enter()
 assert(DungeonChromieSession.key=="scholo")
 event("ENCOUNTER_START",123,"Intento")
@@ -128,6 +148,7 @@ leave()
 env.group=2
 env.clock=1200
 enter()
+startButton:OnClick()
 tickers[.25]()
 assert(not timerFace:IsShown())
 assert(DungeonChromieSession.target==first)
@@ -278,11 +299,14 @@ env.map,env.name=189,"Scarlet Monastery"
 enter()
 assert(not DungeonChromieSession.key)
 D.chooseWing("smlib")
+assert(not DungeonChromieSession.start)
+startButton:OnClick()
 kill(447,"Doan",55)
 assert(#D.board("smlib",true)==1)
 leave()
 env.map,env.name=3065,"Lokalisierter Name"
 enter()
+startButton:OnClick()
 kill(3496,"Durgen",60)
 assert(#D.board("than",true)==1)
 print("OK: catalog, tracking, wipes, reload, re-entry, group changes, target, points, UI, sharing and wings")
@@ -299,6 +323,7 @@ for _,d in ipairs(D.catalog) do
         env.group=attempt
         enter()
         if d.family then D.chooseWing(d.key) end
+        startButton:OnClick()
         local r=DungeonChromieSession
         assert(r.key==d.key,d.key)
         if attempt==1 then assert(not r.target,d.key)
@@ -309,3 +334,26 @@ for _,d in ipairs(D.catalog) do
     assert(D.board(d.key)[1].total==110,d.key)
 end
 print("OK: 70 runs, 35 independent leaderboards, fastest time across different groups in every dungeon")
+
+-- Both BRD boards use the original run ID. Prove coverage from encounter or NPC splits.
+local brdRuns={}
+local member={guid="Player-Tester",name="Tester"}
+local direct={id="direct",key="brd",total=3600,members={member},splits={{id="e245"}}}
+local complete={id="complete",key="brd",total=7020,members={member},splits={}}
+for id=227,245 do complete.splits[#complete.splits+1]={id="e"..id} end
+brdRuns.direct,brdRuns.complete=direct,complete
+assert(D.runPoints("brd",7200,"full")==200 and D.runPoints("brd",7020,"full")==205)
+assert(#D.boardFrom(brdRuns,"brd")==2 and D.boardFrom(brdRuns,"brd")[1]==direct)
+assert(#D.boardFrom(brdRuns,"brd","full")==1 and D.boardFrom(brdRuns,"brd","full")[1]==complete)
+assert(D.scoresFrom(brdRuns)[1].points==205)
+direct.total=1800
+assert(D.scoresFrom(brdRuns)[1].points==400)
+complete.splits[4].id="n9027" -- any arena variant
+complete.splits[19].id="e2790" -- Forever Emperor
+complete.splits[17].id="n9034" -- one spirit alone is insufficient
+complete.splits[#complete.splits+1]={id="n9028"}
+assert(not D.isFullBRD(complete))
+for npc=9035,9040 do complete.splits[#complete.splits+1]={id="n"..npc} end
+assert(D.isFullBRD(complete))
+complete.splits[1].id="n8923" -- a rare cannot replace Gerstahn
+assert(not D.isFullBRD(complete))
