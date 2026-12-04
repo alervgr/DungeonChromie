@@ -489,3 +489,33 @@ event("PLAYER_STARTED_MOVING")
 D.startRun()
 assert(not DungeonChromieSession.fresh)
 print("OK: 3/5, summoning, 4/5, buffs, shared leader start, entrance guard and group finish")
+
+DungeonChromieDB.partyRuns={}
+local function addTime(group,seconds,boss)
+    local run=attempt(group.."-"..seconds..boss,seconds,{"e"..boss,"e2801"})
+    run.members={{guid=group,name=group},{guid="healer",name="Healer"}}
+    if seconds%2==0 then run.members[1],run.members[2]=run.members[2],run.members[1] end
+    D.save(run)
+    return D.routeSignature(run)
+end
+local function playerPoints(guid)
+    for _,player in ipairs(D.scores()) do
+        if player.guid==guid then return player.points end
+    end
+end
+local sig=addTime("A",2400,2804)
+addTime("B",1800,2804)
+addTime("C",2000,2804)
+addTime("D",2200,2804)
+addTime("A",5001,2804)
+assert(playerPoints("A")==250 and D.scoreTarget("scholo",nil,sig)==3000)
+local other=addTime("F",900,2811)
+assert(D.scoreTarget("scholo",nil,sig)==3000)
+addTime("E",1500,2804)
+assert(D.scoreTarget("scholo",nil,sig)==2000 and playerPoints("A")==166)
+addTime("G",2600,2804)
+assert(D.scoreTarget("scholo",nil,sig)==2100 and playerPoints("A")==175)
+addTime("D",1401,2804)
+assert(D.scoreTarget("scholo",nil,sig)==1900 and playerPoints("A")==158)
+assert(D.scoreTarget("scholo",nil,other)==3000)
+print("OK: dynamic rescoring, roster deduplication, separate routes, median threshold and cache invalidation")

@@ -1,23 +1,19 @@
 # DungeonChromie
 
-Race the fastest dungeon group you’ve encountered in **World of Warcraft: Forever**. DungeonChromie times ranked runs from the party leader’s start signal and compares your party with the fastest run in your known records, regardless of group composition.
+Track dungeon runs in **World of Warcraft: Forever** and race the fastest group in your known records. Open the minimap hourglass or type `/dchromie` to browse **35 dungeons and wings**.
 
-## Race the clock
+## Running a dungeon
 
-As each boss falls, the timer shows its name and portrait. If the record-setting group fought the same boss, you’ll also see how far ahead or behind you are. The clock stops at the final boss and includes travel, wipes, and optional encounters along the way.
+Gather just inside the entrance. The panel shows how many party members are nearby, so you can prepare or step outside to summon while the timer waits. Once everyone is together, the party leader clicks **Start** to synchronize the group's timers. Ranked runs require a verified fresh instance, a start before combat, and the same party from start to finish.
 
-## Explore the leaderboards
+As each boss falls, the timer shows its portrait, your elapsed time, and how far ahead of or behind the record you are when a matching split is available. The clock stops at the final boss and includes travel, wipes, and optional encounters.
 
-- **Groups** — Browse illustrated cards for 35 dungeons and wings. Open a time to see the party’s names, class icons, races, specializations, and levels. Each boss row shows the fight duration when available and the elapsed time at the kill.
-- **Individual** — Each character earns points from their best time in each dungeon. Each dungeon and wing has its own target time. Matching the target earns 200 points. In Scholomance, a 50-minute clear earns 200 points and a 40-minute clear earns 250.
-- **Shared records** — Your history is saved locally. Players running DungeonChromie exchange records through their party, guild, and nearby friendly players, so the standings grow as you meet other groups.
+## Leaderboards
 
-Open a group run and choose **Same bosses** to compare groups that defeated the same recorded encounters in any order. Inside the dungeon, **Race this route** targets the fastest matching group.
+- **Groups** — Compare clear times for each dungeon or wing, regardless of party composition. Open a run to see each player's name, class icon, race, specialization, and level, along with boss kill times and fight durations when available.
+- **Routes** — Select **Same bosses** to compare runs that completed the same recorded encounters in any order. Choose **Race this route** to challenge the fastest matching group.
+- **Individual** — Each route starts with a preset target. Once five different groups have cleared the same recorded bosses, the median of their best times sets the target for 200 points. New records can raise or lower earlier scores. Your total combines your best score from each dungeon or wing.
 
-**Blackrock Depths** has two leaderboards. Race to Emperor Thaurissan with a 60-minute scoring target, or finish all 19 required encounters with a 120-minute target. A full clear in 1 hour 57 minutes earns 205 points. Only your best BRD score counts toward your individual total.
+DungeonChromie saves your runs locally and exchanges records with addon users in your party, in your guild, and among nearby friendly players. Your individual standings reflect the runs your account knows. Players with the same run history see the same scores.
 
-## Getting started
-
-Click the hourglass on the minimap or type `/dchromie` to open the rankings. Gather just inside the entrance. The panel shows how many party members are nearby. You can buff, summon outside and return while it waits. Once everyone is present, the leader clicks **Start** to send the same start time to the party. If several wings share a map, select your wing and click **Race this wing**. Starting combat before the signal makes the attempt practice only. Unverified entries are practice only. If the client does not report boss progress, a recent in-game reset confirmation for that dungeon can verify a fresh entry. Your first ranked clear sets a benchmark if you haven’t received one yet.
-
-The interface follows your client language. DungeonChromie supports English, French, German, Italian, Korean, Brazilian Portuguese, Russian, Spanish, and Simplified and Traditional Chinese.
+The interface follows your client language and supports English, French, German, Italian, Korean, Brazilian Portuguese, Russian, Spanish, Simplified Chinese, and Traditional Chinese.

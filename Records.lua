@@ -81,18 +81,68 @@ local referenceMinutes={
     maw=60, dme=30, dmw=45, dmn=40, lbrs=60,
     ubrs=60, strlive=40, strdead=35, scholo=50, terr=25,
 }
-function D.scoreTarget(key,route)
+-- A route starts using local results once five different rosters have cleared it.
+local function calibration(runs)
+    local samples,targets={},{}
+    for _,run in pairs(runs) do
+        local signature=routeSignature(run)
+        if signature then
+            local bucket=run.key..":"..signature
+            local groups=samples[bucket] or {}
+            samples[bucket]=groups
+            local roster={}
+            for _,member in ipairs(run.members) do roster[#roster+1]=member.guid end
+            table.sort(roster)
+            local group=table.concat(roster,",")
+            groups[group]=math.min(groups[group] or run.total,run.total)
+        end
+    end
+    for bucket,groups in pairs(samples) do
+        local times={}
+        for _,seconds in pairs(groups) do times[#times+1]=seconds end
+        if #times>=5 then
+            table.sort(times)
+            local mid=math.floor((#times+1)/2)
+            targets[bucket]=(times[mid]+times[math.floor(#times/2)+1])/2
+        end
+    end
+    return targets
+end
+
+local cachedRuns,cachedTargets
+local function targetsFor(runs)
+    if DungeonChromieDB and runs==DungeonChromieDB.partyRuns then
+        if runs~=cachedRuns or not cachedTargets then
+            cachedRuns,cachedTargets=runs,calibration(runs)
+        end
+        return cachedTargets
+    end
+    return calibration(runs)
+end
+
+local function target(key,route,signature,targets)
+    local measured=signature and targets and targets[key..":"..signature]
+    if measured then return measured end
     if key=="brd" and route=="full" then return 7200 end
     return referenceMinutes[key]*60
 end
-function D.runPoints(key,seconds,route)
-    return math.max(1,math.floor(200*D.scoreTarget(key,route)/seconds))
+function D.scoreTarget(key,route,signature)
+    local runs=DungeonChromieDB and DungeonChromieDB.partyRuns
+    return target(key,route,signature,signature and runs and targetsFor(runs))
 end
--- Per character, only the highest score for each dungeon contributes.
+local function points(seconds,reference)
+    return math.max(1,math.floor(200*reference/seconds))
+end
+function D.runPoints(key,seconds,route,signature)
+    return points(seconds,D.scoreTarget(key,route,signature))
+end
+-- Per character, only the highest current score for each dungeon contributes.
 function D.scoresFrom(runs)
     local players = {}
+    local targets=targetsFor(runs)
     for _, r in pairs(runs) do
-        local score = D.runPoints(r.key,r.total,D.isFullBRD(r) and "full" or nil)
+        local reference=target(r.key,D.isFullBRD(r) and "full" or nil,routeSignature(r),targets)
+        local score=points(r.total,reference)
         for _, m in ipairs(r.members) do
             local p = players[m.guid] or {name=m.name, best={}, points=0, guid=m.guid}
             p.class=p.class or m.class
@@ -125,6 +175,7 @@ function D.save(r)
         end
     end
     DungeonChromieDB.partyRuns[r.id] = r
+    cachedTargets=nil
     local live=DungeonChromieSession
     if live and not live.done and live.key==r.key and
         (live.route~="full" or D.isFullBRD(r)) and

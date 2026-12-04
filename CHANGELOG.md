@@ -1,5 +1,10 @@
 # DungeonChromie
 
+## 1.3.0-beta1
+
+- Individual scores now update as local and shared records arrive. Once five distinct parties have cleared the same recorded encounters, the median of their best times replaces the preset scoring target for that route.
+- Earlier clears can gain or lose points as the route target changes. Each character keeps their highest current score per dungeon or wing.
+
 ## 1.2.1-beta1
 
 - The timer shows how many party members are together inside the entrance. You can buff, leave to summon, and regroup before the clock starts.

@@ -21,11 +21,11 @@ Se clasifican grupos de dos a cinco jugadores que mantienen sus integrantes dura
 
 ## Puntos y marcas compartidas
 
-**Individual** suma la mejor puntuación de cada personaje por mazmorra o ala. Igualar su referencia vale 200 puntos. Se calcula como `max(1, floor(200 × referencia / tiempo del grupo))`, con ambos tiempos en la misma unidad. En Scholomance, 50:00 vale 200 puntos y 40:00 vale 250. Las marcas antiguas se recalculan al abrir el ranking. Las referencias son fijas para todos los usuarios de la misma versión.
+**Individual** suma la mejor puntuación de cada personaje por mazmorra o ala. Igualar su referencia vale 200 puntos. Se calcula como `max(1, floor(200 × referencia / tiempo del grupo))`, con ambos tiempos en la misma unidad. Al principio se usa la referencia de la tabla. Cuando hay cinco grupos distintos con los mismos encuentros registrados en esa mazmorra o ala, la referencia pasa a ser la mediana de sus mejores tiempos. Cada composición de personajes aporta una sola marca, independientemente del orden de los jugadores o de los jefes. Con una cantidad par de grupos se promedian los dos tiempos centrales. Las nuevas marcas locales y compartidas recalculan también los puntos de las carreras anteriores. Dos cuentas con los mismos registros obtienen los mismos resultados. Con historiales distintos las clasificaciones pueden variar.
 
 ### Rutas de Profundidades de Roca Negra
 
-**Al Emperador** incluye todas las carreras que terminan con Thaurissan (referencia de 60:00). **Completo** exige 19 encuentros en la misma carrera, con el Emperador como jefe final (referencia inicial de 120:00). Una limpieza verificada aparece en ambas tablas. Para **Individual** solo se suma la mejor aportación de BRD. Completar la ruta en 117:00 otorga 205 puntos.
+**Al Emperador** incluye todas las carreras que terminan con Thaurissan (referencia inicial de 60:00). **Completo** exige 19 encuentros en la misma carrera, con el Emperador como jefe final (referencia inicial de 120:00). Una limpieza verificada aparece en ambas tablas. Para **Individual** solo se suma la mejor aportación de BRD. Con la referencia inicial, completar la ruta en 117:00 otorga 205 puntos.
 
 La lista requerida es Gerstahn, Roccor, Grebmar, Círculo de la Ley (cualquier variante ordinaria), Loregrain, Incendius, Stilgiss, Fineous, Bael’Gar, Angerforge, Argelmach, Hurley, Phalanx, Ribbly, Plugger, Flamelash, Los Siete, Magmus y Thaurissan. Se puede rescatar a Moira. Los rares y las escoltas son opcionales. Los parciales guardados, también los recibidos de otros jugadores, determinan la categoría. Dentro de BRD puedes abrir la ficha, elegir la categoría y pulsar **Correr esta ruta** para comparar el cronómetro con su récord.
 
@@ -33,7 +33,7 @@ La lista requerida es Gerstahn, Roccor, Grebmar, Círculo de la Ley (cualquier v
 
 Calibración del 4 de diciembre de 2026. La duración recoge parte de la dificultad práctica de llegar al jefe final. Un nivel recomendado más alto no implica por sí solo mayor dificultad relativa. Estas referencias son objetivos de juego; las rutas, el equipo y las misiones pueden cambiar los tiempos observados.
 
-| Mazmorra o ala | Referencia para 200 puntos | Base |
+| Mazmorra o ala | Referencia inicial para 200 puntos | Base |
 | --- | ---: | --- |
 | Sima Ígnea | 30:00 | Provisional |
 | Salón de los Feudales | 30:00 | Grabaciones |

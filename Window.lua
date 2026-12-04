@@ -396,7 +396,16 @@ function D.refresh(reset)
     local live=DungeonChromieSession
     race:SetShown(isGroup and live and live.key==D.selected and not live.done and not live.outside and
         (live.route~=route or live.signature~=signature) or false)
-    if isGroup then scoringTarget:SetText(L.scoreTarget.."  "..D.clock(D.scoreTarget(D.selected,route))) end
+    if isGroup then
+        local selectedSignature=detail and D.routeSignature(detail) or signature
+        local scoringRoute=(detail and D.isFullBRD(detail)) and "full" or route
+        if selectedSignature and D.selected=="brd" and not detail then
+            local first=D.board(D.selected,route,selectedSignature)[1]
+            if first and D.isFullBRD(first) then scoringRoute="full" end
+        end
+        local caption=selectedSignature and L.scoreTarget or L.initialTarget
+        scoringTarget:SetText(caption.."  "..D.clock(D.scoreTarget(D.selected,scoringRoute,selectedSignature)))
+    end
     banner:SetShown(isGroup)
     if isGroup then
         locationArt(selectedArt,D.selected)
