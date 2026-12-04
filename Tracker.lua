@@ -161,50 +161,73 @@ function D.chooseWing(key)
         (r.unknown or D.byKey[key].map==r.map) then choose(key) end
 end
 
-function D.startRun()
-    local r=DungeonChromieSession
-    if not r or r.start or r.done or r.outside then return end
-    local name,kind,_,_,_,_,_,map=GetInstanceInfo()
-    if kind~="party" or IsInRaid() or name~=r.zone or map~=r.map then return end
-    r.start=r.enteredAt
-    if not r.start then return end
-    if not r.fresh then D.say(L.practice) end
-    if r.key then
-        r.target=D.board(r.key,r.route,r.signature)[1]
-        D.requestRecord(r.key,r.target,r.route,r.signature)
-    else
-        D.say(L.pickWing)
-    end
-    D.requestSpecs()
-    D.refresh()
-end
-
 local outside=false
 local resetMessages={}
--- A replacement joining a party already inside must not start a shorter clock.
-local assembledAt,assembledGroup
 local function groupKey(list)
     local ids={}
     for _,m in ipairs(list) do ids[#ids+1]=m.guid end
     table.sort(ids)
     return table.concat(ids,",")
 end
-local function observeOutsideParty()
-    if not outside or not IsInGroup() or IsInRaid() then return end
-    local player=UnitGUID("player")
-    if not player then return end
-    local ids={player}
-    for i=1,GetNumSubgroupMembers() do
-        local unit="party"..i
-        local guid=UnitGUID(unit)
-        if not guid or not CheckInteractDistance(unit,4) then return end
-        ids[#ids+1]=guid
+
+function D.partyPresent()
+    local total=GetNumSubgroupMembers()+1
+    local present=1
+    for i=1,total-1 do
+        if UnitGUID("party"..i) and CheckInteractDistance("party"..i,4) then present=present+1 end
     end
-    if #ids<2 then return end
-    table.sort(ids)
-    assembledGroup,assembledAt=table.concat(ids,","),now()
+    return present,total
 end
-C_Timer.NewTicker(1,observeOutsideParty)
+
+local function entrancePosition()
+    if UnitPosition then
+        local ok,x,y=pcall(UnitPosition,"player")
+        if not ok or (issecretvalue and (issecretvalue(x) or issecretvalue(y))) then return end
+        if type(x)=="number" and type(y)=="number" and (x~=0 or y~=0) then return x,y end
+    end
+end
+function D.atEntrance(r)
+    local x,y=entrancePosition()
+    if x and r.doorX then
+        return (x-r.doorX)^2+(y-r.doorY)^2<=30^2
+    end
+    return not r.moved
+end
+
+local function begin(r,stamp,ranked)
+    r.start=stamp
+    r.members=members()
+    r.fresh=ranked and r.fresh and not r.earlyFight and #r.splits==0
+    r.splits={}
+    if not r.fresh then D.say(L.practice) end
+    if r.key then
+        r.target=D.board(r.key,r.route,r.signature)[1]
+        D.requestRecord(r.key,r.target,r.route,r.signature)
+    else D.say(L.pickWing) end
+    D.requestSpecs()
+    D.refresh()
+end
+
+function D.startRun()
+    local r=DungeonChromieSession
+    if not r or r.start or r.done or r.outside then return end
+    local name,kind,_,_,_,_,_,map=GetInstanceInfo()
+    if kind~="party" or IsInRaid() or name~=r.zone or map~=r.map then return end
+    local present,total=D.partyPresent()
+    if present~=total or (total>1 and not UnitIsGroupLeader("player")) then return end
+    local ranked=r.fresh and not r.earlyFight and D.atEntrance(r)
+    local stamp=now()
+    begin(r,stamp,ranked)
+    if total>1 then D.sendPartyStart(map,stamp,r.fresh) end
+end
+
+function D.receivePartyStart(map,stamp,ranked)
+    local r=DungeonChromieSession
+    if not r or r.start or r.done or r.outside or map~=r.map or not stamp or
+        stamp<r.enteredAt or stamp>now()+1 or now()-stamp>10 then return end
+    local present,total=D.partyPresent()
+    if present==total then begin(r,stamp,ranked) end
+end
 local function freshEntry(reset)
     if GetInstanceLockTimeRemaining then
         local ok,_,_,total,killed=pcall(GetInstanceLockTimeRemaining)
@@ -220,7 +243,6 @@ local function zone()
     local r=DungeonChromieSession
     if kind~="party" or IsInRaid() then
         outside=kind=="none"
-        observeOutsideParty()
         if r and r.enteredAt then r.outside=r.outside or now() else DungeonChromieSession=nil end
         encounters,bossUnits={},{}
         return
@@ -230,11 +252,13 @@ local function zone()
     local resetAt=name and INSTANCE_RESET_SUCCESS and resetMessages[INSTANCE_RESET_SUCCESS:format(name)]
     local reset=crossed and resetAt and now()-resetAt<=60
     local party=members()
-    local together=crossed and assembledAt and now()-assembledAt<=60 and groupKey(party)==assembledGroup
-    assembledAt,assembledGroup=nil,nil
     resetMessages={}
     if not reset and r and r.enteredAt and r.map==map and r.zone==name and
         (not r.outside or (not r.done and now()-r.outside<1800)) then
+        if crossed and not r.start then
+            r.doorX,r.doorY=entrancePosition()
+            r.moved=false
+        end
         r.outside=nil
         if not r.done and r.key then
             local best=D.board(r.key,r.route,r.signature)[1]
@@ -245,8 +269,9 @@ local function zone()
     end
     specs,attempted,requested={},{},nil
     local choices=D.candidates(name,map)
-    DungeonChromieSession={map=map,zone=name,members=party,splits={},unknown=#choices==0,
-        enteredAt=now(),fresh=together and freshEntry(reset) or false}
+    local x,y=entrancePosition()
+    DungeonChromieSession={partyStart=true,doorX=x,doorY=y,map=map,zone=name,members=party,splits={},unknown=#choices==0,
+        enteredAt=now(),fresh=crossed and freshEntry(reset) or false}
     encounters,bossUnits={},{}
     if #choices==1 then choose(choices[1].key) end
 end
@@ -278,7 +303,8 @@ end
 local function split(id,name,start,guid)
     local r=DungeonChromieSession
     if not r or not r.enteredAt or r.outside or r.done then return end
-    local at=math.max(1,now()-r.enteredAt)
+    if not r.start then r.earlyFight=true end
+    local at=math.max(1,now()-(r.start or r.enteredAt))
     local last=r.splits[#r.splits]
     if last and last.name==name and math.abs(last.at-at)<=4 then
         last.guid=last.guid or guid
@@ -348,13 +374,13 @@ local function roster()
     local r=DungeonChromieSession
     if not r or not r.enteredAt or r.outside or r.done then return end
     local current=members()
-    if groupKey(current)~=groupKey(r.members) then r.changed=true end
+    if r.start and groupKey(current)~=groupKey(r.members) then r.changed=true end
 end
 
 for _,e in ipairs({"ADDON_LOADED","PLAYER_ENTERING_WORLD","ZONE_CHANGED_NEW_AREA","GROUP_ROSTER_UPDATE",
     "INSTANCE_ENCOUNTER_ENGAGE_UNIT","ENCOUNTER_START","ENCOUNTER_END","COMBAT_LOG_EVENT_UNFILTERED",
     "TRAIT_CONFIG_UPDATED","ACTIVE_PLAYER_SPECIALIZATION_CHANGED","PLAYER_TALENT_UPDATE",
-    "PLAYER_LEAVING_WORLD","CHAT_MSG_SYSTEM","BOSS_KILL","INSPECT_READY","PLAYER_REGEN_ENABLED"}) do
+    "PLAYER_STARTED_MOVING","PLAYER_REGEN_DISABLED","UNIT_FLAGS","CHAT_MSG_SYSTEM","BOSS_KILL","INSPECT_READY","PLAYER_REGEN_ENABLED"}) do
     if e~="COMBAT_LOG_EVENT_UNFILTERED" or CombatLogGetCurrentEventInfo then
         pcall(events.RegisterEvent,events,e)
     end
@@ -362,10 +388,19 @@ end
 events:SetScript("OnEvent",function(_,event,...)
     if event=="ADDON_LOADED" then
         if ...=="DungeonChromie" then
+            if DungeonChromieSession and not DungeonChromieSession.partyStart then DungeonChromieSession=nil end
             DungeonChromieDB=DungeonChromieDB or {}
-            DungeonChromieDB.entryRuns=DungeonChromieDB.entryRuns or {}
+            DungeonChromieDB.partyRuns=DungeonChromieDB.partyRuns or {}
         end
-    elseif event=="PLAYER_LEAVING_WORLD" then observeOutsideParty()
+    elseif event=="PLAYER_STARTED_MOVING" then
+        local r=DungeonChromieSession
+        if r and not r.outside and not r.start then r.moved=true end
+    elseif event=="PLAYER_REGEN_DISABLED" or event=="UNIT_FLAGS" then
+        local r=DungeonChromieSession
+        local unit=...
+        if r and not r.outside and not r.start and
+            (event=="PLAYER_REGEN_DISABLED" or (unit and unit:match("^party%d$") and
+            CheckInteractDistance(unit,4) and UnitAffectingCombat(unit))) then r.earlyFight=true end
     elseif event=="CHAT_MSG_SYSTEM" then
         local msg=...
         if outside and INSTANCE_RESET_SUCCESS and type(msg)=="string" then
@@ -402,6 +437,7 @@ events:SetScript("OnEvent",function(_,event,...)
         local id=...
         local r=DungeonChromieSession
         if not r or not r.enteredAt or r.outside or r.done then return end
+        if not r.start then r.earlyFight=true end
         encounters[id]=now()
         observe()
     elseif event=="ENCOUNTER_END" then

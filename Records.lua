@@ -69,7 +69,7 @@ function D.boardFrom(runs,key,route,signature)
     return list
 end
 function D.board(key,route,signature)
-    return D.boardFrom(DungeonChromieDB.entryRuns,key,route,signature)
+    return D.boardFrom(DungeonChromieDB.partyRuns,key,route,signature)
 end
 -- Fixed scoring targets in minutes. Sources and provisional values are listed in README.md.
 local referenceMinutes={
@@ -113,18 +113,18 @@ function D.scoresFrom(runs)
     return list
 end
 function D.scores()
-    return D.scoresFrom(DungeonChromieDB.entryRuns)
+    return D.scoresFrom(DungeonChromieDB.partyRuns)
 end
 function D.save(r)
-    if DungeonChromieDB.entryRuns[r.id] then return end
+    if DungeonChromieDB.partyRuns[r.id] then return end
     -- Clients can observe the same kill on either side of a server-second boundary.
     local reporter,key,stamp=r.id:match("^([^:]+):([^:]+):(%d+)$")
     if reporter and key==r.key then
         for offset=-2,2 do
-            if DungeonChromieDB.entryRuns[reporter..":"..key..":"..(tonumber(stamp)+offset)] then return end
+            if DungeonChromieDB.partyRuns[reporter..":"..key..":"..(tonumber(stamp)+offset)] then return end
         end
     end
-    DungeonChromieDB.entryRuns[r.id] = r
+    DungeonChromieDB.partyRuns[r.id] = r
     local live=DungeonChromieSession
     if live and not live.done and live.key==r.key and
         (live.route~="full" or D.isFullBRD(r)) and

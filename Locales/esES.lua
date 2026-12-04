@@ -1,6 +1,8 @@
 local _, D = ...
 if D.locale ~= "esES" then return end
 local L = D.L
+L.waitParty = "Esperando al grupo %d/%d"
+L.waitLeader = "Esperando al líder"
 L.practice = "Práctica (entrada sin verificar)"
 L.differentRoute = "Has derrotado a otros jefes"
 L.sameBosses = "Mismos jefes"

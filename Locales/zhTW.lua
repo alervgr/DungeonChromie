@@ -1,6 +1,8 @@
 local _, D = ...
 if D.locale ~= "zhTW" then return end
 local L = D.L
+L.waitParty = "等待隊伍 %d/%d"
+L.waitLeader = "等待隊長"
 L.practice = "練習（入場未驗證）"
 L.differentRoute = "擊敗的首領不同"
 L.sameBosses = "相同首領"

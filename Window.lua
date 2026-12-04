@@ -263,7 +263,7 @@ local pageLabel=label(index,"GameFontHighlightSmall",640,-16)
 local cards,first={},1
 local function paintCards()
     local best={}
-    for _,run in pairs(DungeonChromieDB.entryRuns) do
+    for _,run in pairs(DungeonChromieDB.partyRuns) do
         if not best[run.key] or run.total<best[run.key] then best[run.key]=run.total end
     end
     for i,card in ipairs(cards) do
@@ -513,7 +513,16 @@ C_Timer.NewTicker(.25,function()
     if not r or r.outside then return end
     zone:SetText(r.key=="brd" and (r.route=="full" and L.fullBRD or L.emperorRoute) or (r.key and D.byKey[r.key].name or r.zone))
     local pending=r.start==nil
-    start.caption:SetText(r.fresh and L.startRun or L.practice)
+    if pending then
+        local present,total=D.partyPresent()
+        local leader=total==1 or UnitIsGroupLeader("player")
+        local ready=present==total
+        local caption=r.fresh and not r.earlyFight and D.atEntrance(r) and L.startRun or L.practice
+        if not ready then caption=L.waitParty:format(present,total)
+        elseif not leader then caption=L.waitLeader end
+        start.caption:SetText(caption)
+        start:SetEnabled(ready and leader)
+    end
     start:SetShown(pending)
     dismiss:SetShown(pending)
     timer:SetShown(not pending)

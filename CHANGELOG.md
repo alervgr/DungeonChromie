@@ -1,5 +1,11 @@
 # DungeonChromie
 
+## 1.2.1-beta1
+
+- The timer shows how many party members are together inside the entrance. You can buff, leave to summon, and regroup before the clock starts.
+- Once everyone is present, the leader clicks **Start** to give the party a shared start time. Starting combat before the signal makes the attempt practice only.
+- Times measured from the party start use separate standings from the previous entry-timed beta.
+
 ## 1.2.0-beta1
 
 - Ranked time starts on dungeon entry. Clicking **Start** confirms participation and includes earlier time and boss splits. Reloading retains the original start.

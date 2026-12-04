@@ -5,7 +5,7 @@ local function newClient(name)
     clients[name]=c
     local env=setmetatable({},{__index=_G})
     local D={byKey={scholo=true}}
-    env.DungeonChromieDB={entryRuns={}}
+    env.DungeonChromieDB={partyRuns={}}
     c.D,c.env=D,env
     env.LE_PARTY_CATEGORY_INSTANCE=2
     env.IsInGroup=function(category) return not category and c.party==true end
@@ -29,7 +29,7 @@ local function newClient(name)
         return unpack(fields)
     end
     env.C_ChatInfo={RegisterAddonMessagePrefix=function() end,SendAddonMessage=function(prefix,msg,ch,target)
-        assert(prefix=="DChromieEntry1","entry-timed records use their own wire protocol")
+        assert(prefix=="DChromieParty1","entry-timed records use their own wire protocol")
         if msg:match("^H\t") then c.sentRuns=c.sentRuns+1 end
         for other,peer in pairs(clients) do
             if (ch=="WHISPER" and target==other) or (ch=="GUILD" and c.guild and peer.guild)
@@ -91,5 +91,5 @@ local routeRun={id="Player-Ana:scholo:13000",key="scholo",total=120,
 c.D.save(routeRun)
 d.D.requestRecord("scholo",nil,nil,"e2801,e2804")
 drain()
-assert(d.env.DungeonChromieDB.entryRuns[routeRun.id])
+assert(d.env.DungeonChromieDB.partyRuns[routeRun.id])
 print("OK: guild supplies the fastest matching route even when another route is faster")

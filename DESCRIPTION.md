@@ -1,6 +1,6 @@
 # DungeonChromie
 
-Race the fastest dungeon group you’ve encountered in **World of Warcraft: Forever**. DungeonChromie times ranked runs from dungeon entry and compares your party with the fastest run in your known records, regardless of group composition.
+Race the fastest dungeon group you’ve encountered in **World of Warcraft: Forever**. DungeonChromie times ranked runs from the party leader’s start signal and compares your party with the fastest run in your known records, regardless of group composition.
 
 ## Race the clock
 
@@ -18,6 +18,6 @@ Open a group run and choose **Same bosses** to compare groups that defeated the 
 
 ## Getting started
 
-Click the hourglass on the minimap or type `/dchromie` to open the rankings. Gather your party of two to five within follow distance outside the portal, enter together, click **Start** to confirm, and keep the same roster through the final boss for a ranked run. If several wings share a map, select your wing and click **Race this wing**. The time and boss kills before confirmation count. Unverified entries are practice only. If the client does not report boss progress, a recent in-game reset confirmation for that dungeon can verify a fresh entry. Your first ranked clear sets a benchmark if you haven’t received one yet.
+Click the hourglass on the minimap or type `/dchromie` to open the rankings. Gather just inside the entrance. The panel shows how many party members are nearby. You can buff, summon outside and return while it waits. Once everyone is present, the leader clicks **Start** to send the same start time to the party. If several wings share a map, select your wing and click **Race this wing**. Starting combat before the signal makes the attempt practice only. Unverified entries are practice only. If the client does not report boss progress, a recent in-game reset confirmation for that dungeon can verify a fresh entry. Your first ranked clear sets a benchmark if you haven’t received one yet.
 
 The interface follows your client language. DungeonChromie supports English, French, German, Italian, Korean, Brazilian Portuguese, Russian, Spanish, and Simplified and Traditional Chinese.

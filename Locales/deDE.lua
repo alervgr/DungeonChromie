@@ -1,6 +1,8 @@
 local _, D = ...
 if D.locale ~= "deDE" then return end
 local L = D.L
+L.waitParty = "Warte auf Gruppe %d/%d"
+L.waitLeader = "Warte auf Gruppenleiter"
 L.practice = "Übung (Eintritt ungeprüft)"
 L.differentRoute = "Andere Bosse besiegt"
 L.sameBosses = "Gleiche Bosse"

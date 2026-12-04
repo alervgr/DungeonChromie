@@ -1,6 +1,8 @@
 local _, D = ...
 if D.locale ~= "ruRU" then return end
 local L = D.L
+L.waitParty = "Ожидание группы %d/%d"
+L.waitLeader = "Ожидание лидера"
 L.practice = "Тренировка (вход не проверен)"
 L.differentRoute = "Побеждены другие боссы"
 L.sameBosses = "Те же боссы"

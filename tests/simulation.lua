@@ -8,7 +8,10 @@ function GetInstanceInfo() return env.name,env.kind,0,"",5,nil,nil,env.map end
 function UnitGUID(u)
     if u=="player" then return "Player-1-A" end
     if u=="party1" and env.group>0 then return "Player-1-"..env.group end
+    if env.size and u:match("^party[234]$") then return "Player-"..u end
 end
+function UnitIsGroupLeader(u) return u==(env.leader or "player") end
+function UnitFullName(u) return u,"Realm" end
 function UnitName(u) return u,"Cromi" end
 function UnitClass() return "Brujo","WARLOCK" end
 function GetGuildInfo() return env.guildName end
@@ -16,8 +19,8 @@ env.guildName="Guardianes"
 RAID_CLASS_COLORS={WARLOCK={r=.53,g=.53,b=.93}}
 function UnitLevel() return 55 end
 function UnitRace() return "Gnomo" end
-function GetNumSubgroupMembers() return env.group>0 and 1 or 0 end
-function CheckInteractDistance() return not env.far end
+function GetNumSubgroupMembers() return env.size or (env.group>0 and 1 or 0) end
+function CheckInteractDistance(unit) return not env.far and not (env.away and env.away[unit]) end
 function GetInstanceLockTimeRemaining() return 0,false,env.bossCount or 5,env.defeated or 0 end
 function IsInRaid() return false end
 function IsInGuild() return env.guild end
@@ -84,7 +87,6 @@ for _,d in ipairs(D.catalog) do assert(d.map and D.hasFinalEvent[d.key],d.key) e
 event("ADDON_LOADED","DungeonChromie")
 event("PLAYER_LOGIN")
 local function enter()
-    if env.kind=="none" then tickers[1]() end
     env.kind="party"
     event("PLAYER_ENTERING_WORLD")
 end
@@ -289,15 +291,15 @@ UnitClass,GetSpecializationInfo=originalClass,originalSpec
 
 -- Replay transmitted packets on an empty receiver and then replay duplicates.
 for i=1,200 do tickers[.18]() end
-DungeonChromieDB.entryRuns={}
+DungeonChromieDB.partyRuns={}
 for pass=1,2 do
     for _,v in ipairs(messages) do event("CHAT_MSG_ADDON",v[1],v[2],v[3],"Observador") end
 end
 assert(#D.board("scholo",true)==2 and D.board("scholo",true)[1].total==80)
 assert(#D.board("scholo")[1].members==2 and #D.board("scholo")[1].splits==2)
-event("CHAT_MSG_ADDON","DChromieEntry1","H\t1\tbad\tscholo\t1\t2\t1","GUILD","Otro")
-event("CHAT_MSG_ADDON","DChromieEntry1","E\t1","GUILD","Otro")
-assert(not DungeonChromieDB.entryRuns.bad)
+event("CHAT_MSG_ADDON","DChromieParty1","H\t1\tbad\tscholo\t1\t2\t1","GUILD","Otro")
+event("CHAT_MSG_ADDON","DChromieParty1","E\t1","GUILD","Otro")
+assert(not DungeonChromieDB.partyRuns.bad)
 -- Both shared-map wings and a Forever-only instance close on their final encounter.
 leave()
 env.map,env.name=189,"Scarlet Monastery"
@@ -317,7 +319,7 @@ assert(#D.board("than",true)==1)
 print("OK: catalog, tracking, wipes, reload, re-entry, group changes, target, points, UI, sharing and wings")
 
 -- Prove the same rule for every dungeon, including each wing on a shared map.
-DungeonChromieDB.entryRuns={}
+DungeonChromieDB.partyRuns={}
 for _,d in ipairs(D.catalog) do
     local final
     for id,key in pairs(D.finalEncounter) do if key==d.key then final=id break end end
@@ -398,8 +400,7 @@ assert(#D.board("scholo",nil,filter)==2)
 assert(D.board("scholo",nil,filter)[1]==quicker)
 print("OK: equivalent boss sets, live record updates and a different finish route")
 
--- A late click keeps every minute and every split. Loading inside without a
--- recorded visit, joining party members already inside, and used IDs are practice.
+-- Combat before the start makes the visit practice.
 local function nextVisit()
     leave()
     env.clock=env.clock+120
@@ -411,11 +412,8 @@ kill(2804,"Jandice",40)
 env.clock=entry+1440
 event("PLAYER_ENTERING_WORLD",false,true)
 D.startRun()
-assert(DungeonChromieSession.start==entry and DungeonChromieSession.splits[1].at==40)
+assert(DungeonChromieSession.start==entry+1440 and not DungeonChromieSession.fresh)
 kill(2801,"Gandling",60)
-local saved=false
-for _,r in ipairs(D.board("scholo")) do if r.total==1500 and #r.splits==2 then saved=true end end
-assert(saved)
 local ranked=#D.board("scholo")
 local function practice()
     assert(not DungeonChromieSession.fresh)
@@ -429,7 +427,8 @@ practice()
 env.defeated=0
 env.far=true
 nextVisit()
-practice()
+D.startRun()
+assert(not DungeonChromieSession.start)
 env.far=false
 DungeonChromieSession=nil
 event("PLAYER_ENTERING_WORLD",false,true)
@@ -444,4 +443,49 @@ enter()
 assert(DungeonChromieSession.fresh)
 DungeonChromieDB.runs={legacy={key="scholo",total=1}}
 assert(#D.board("scholo")==ranked)
-print("OK: entry-based time, pending splits, reload, late join, missing progress, named reset, legacy isolation")
+print("OK: pre-start combat, practice, reload, late join, missing progress, named reset, legacy isolation")
+
+-- Three of five are buffing. A trip back outside to summon must keep the group waiting.
+env.size,env.bossCount=4,5
+env.away={party3=true,party4=true}
+DungeonChromieSession=nil
+nextVisit()
+tickers[.25]()
+assert(startButton.caption.text==D.L.waitParty:format(3,5))
+D.startRun()
+assert(not DungeonChromieSession.start)
+leave()
+env.clock=env.clock+600
+enter()
+env.away={party4=true}
+tickers[.25]()
+assert(startButton.caption.text==D.L.waitParty:format(4,5))
+env.away=nil
+env.clock=env.clock+300
+D.startRun()
+local stamp=env.clock
+assert(DungeonChromieSession.start==stamp and DungeonChromieSession.fresh)
+kill(2801,"Gandling",70)
+assert(DungeonChromieSession.splits[1].at==70)
+local found=false
+for _,r in ipairs(D.board("scholo")) do if #r.members==5 and r.total==70 then found=true end end
+assert(found)
+
+-- A non-leader waits for the party leader's message and uses the transmitted timestamp.
+nextVisit()
+env.leader="party1"
+D.startRun()
+assert(not DungeonChromieSession.start)
+env.clock=env.clock+8
+local msg="GO\t289\t"..(env.clock-2).."\t1"
+event("CHAT_MSG_ADDON","DChromieParty1",msg,"PARTY","party2-Realm")
+assert(not DungeonChromieSession.start)
+event("CHAT_MSG_ADDON","DChromieParty1",msg,"PARTY","party1-Realm")
+assert(DungeonChromieSession.start==env.clock-2)
+kill(2801,"Gandling",10)
+env.leader=nil
+nextVisit()
+event("PLAYER_STARTED_MOVING")
+D.startRun()
+assert(not DungeonChromieSession.fresh)
+print("OK: 3/5, summoning, 4/5, buffs, shared leader start, entrance guard and group finish")
