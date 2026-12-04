@@ -1,5 +1,9 @@
 # DungeonChromie
 
+## 1.0.0-beta2
+
+- Individual points now compare each clear with a fixed target for its dungeon or wing. Existing records use the new scoring automatically. Open a dungeon card to see the target for 200 points.
+
 ## 1.0.0-beta1
 
 - First public beta for World of Warcraft: Forever. Click the minimap hourglass or type `/dchromie` to browse group records for 35 dungeons and wings.

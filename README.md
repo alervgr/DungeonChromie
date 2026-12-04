@@ -17,7 +17,54 @@ Se clasifican grupos de dos a cinco jugadores que mantienen sus integrantes dura
 
 ## Puntos y marcas compartidas
 
-**Individual** suma la mejor puntuación de cada personaje en cada mazmorra. Cada integrante obtiene al menos un punto y la fórmula es `floor(360000 / segundos)`. Con 30:00 ganas 200 puntos. Si mejoras a 25:00, esa mazmorra pasa a aportar 240. Repetir una marca más lenta conserva el mejor resultado.
+**Individual** suma la mejor puntuación de cada personaje por mazmorra o ala. Igualar su referencia vale 200 puntos. Se calcula como `max(1, floor(200 × referencia / tiempo del grupo))`, con ambos tiempos en la misma unidad. En Scholomance, 50:00 vale 200 puntos y 40:00 vale 250. Las marcas antiguas se recalculan al abrir el ranking. Las referencias son fijas para todos los usuarios de la misma versión.
+
+### Referencias de puntuación
+
+Calibración del 4 de diciembre de 2026. La duración recoge parte de la dificultad práctica de llegar al jefe final. Un nivel recomendado más alto no implica por sí solo mayor dificultad relativa. Estas referencias son objetivos de juego; las rutas, el equipo y las misiones pueden cambiar los tiempos observados.
+
+| Mazmorra o ala | Referencia para 200 puntos | Base |
+| --- | ---: | --- |
+| Sima Ígnea | 30:00 | Provisional |
+| Salón de los Feudales | 30:00 | Grabaciones |
+| Ruinas de Lordaeron | 30:00 | Grabaciones |
+| Cuevas de los Lamentos | 35:00 | Guía |
+| Minas de la Muerte | 25:00 | Guía |
+| Castillo de Colmillo Oscuro | 25:00 | Guía |
+| Cavernas de Brazanegra | 30:00 | Guía |
+| Mazmorras de Ventormenta | 20:00 | Guía |
+| Excavación | 27:30 | Guía |
+| Gnomeregan | 35:00 | Guía |
+| Ciudad de Dalaran | 35:00 | Guía |
+| Horado Rajacieno | 25:00 | Guía |
+| Monasterio Escarlata · Cementerio | 20:00 | Guía |
+| Monasterio Escarlata · Biblioteca | 25:00 | Guía |
+| Monasterio Escarlata · Armería | 25:00 | Guía |
+| Monasterio Escarlata · Catedral | 25:00 | Guía |
+| La Ciudad Sumergida | 35:00 | Guía |
+| Zahúrda Rajacieno | 25:00 | Guía |
+| Uldaman | 45:00 | Guía |
+| Bastión Krol'dok | 45:00 | Guía |
+| Zul'Farrak | 85:00 | Registro |
+| Maraudon | 60:00 | Registro |
+| Templo Sumergido | 65:00 | Grabaciones |
+| Prisión de Alcaz | 30:00 | Guía |
+| Profundidades de Roca Negra | 60:00 | Provisional |
+| Bastión Faucenegra | 60:00 | Guía |
+| La Masacre · Este | 30:00 | Grabaciones |
+| La Masacre · Oeste | 45:00 | Grabaciones |
+| La Masacre · Norte | 40:00 | Grabaciones |
+| Cumbre de Roca Negra inferior | 60:00 | Grabaciones |
+| Cumbre de Roca Negra superior | 60:00 | Provisional |
+| Stratholme · Vivos | 40:00 | Provisional |
+| Stratholme · No-muertos | 35:00 | Grabaciones |
+| Scholomance | 50:00 | Grabaciones |
+| Bancal del Creador | 25:00 | Guía |
+
+- **Guía** usa el punto medio del intervalo de recorrido completo que publica Method para esa mazmorra o ala. [Guías de Method para Forever](https://www.method.gg/wow-forever/dungeons)
+- **Grabaciones** usa un objetivo redondeado a cinco minutos a partir de recorridos publicados de Forever. En Scholomance, por ejemplo, se documentaron carreras de aproximadamente 39, 50 y 54 minutos del mismo jugador. [Análisis de las grabaciones y enlaces a los recorridos](https://wowforever.vi.ki/how-long-each-new-dungeon-takes)
+- **Registro** usa la mediana pública como orientación, redondeada a cinco minutos. En la consulta había cuatro carreras en Zul’Farrak (88 min) y tres en Maraudon (61 min). [Registros de Scarlet, modalidad normal](https://scarletweb.io/dungeons?ruleset=normal)
+- **Provisional** indica una decisión de calibración con evidencia insuficiente o poco comparable. Para Sima Ígnea había solo dos carreras del mismo personaje en Scarlet. En BRD se puntúa llegar al Emperador aunque se omitan jefes opcionales. En UBRS se descartó una grabación de diez jugadores y para Stratholme Vivos faltaba una muestra separada fiable.
 
 Cada instalación conserva su historial en SavedVariables. Los resultados nuevos se envían a los usuarios conectados del grupo y de la hermandad. Al detectar a un jugador amistoso por su placa de nombre, al seleccionarlo o al pasar el ratón por encima, DungeonChromie envía un saludo por el canal de addons. Si el otro jugador también lo tiene, ambos comparan por páginas los identificadores de sus carreras y solicitan los resultados que les faltan. Esto también permite transmitir a un tercero marcas aprendidas de otro jugador. Los saludos se espacian y los envíos esperan durante los bloqueos del chat del juego. En grupo y hermandad también se comparan los historiales. Al entrar en una mazmorra se solicita su mejor marca conocida. **Compartir marca** permite enviar una carrera anterior desde su ficha. El alcance del ranking depende de las marcas intercambiadas entre jugadores. El protocolo confía en los clientes y carece de verificación central.
 

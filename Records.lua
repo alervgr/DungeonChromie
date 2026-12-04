@@ -17,11 +17,27 @@ end
 function D.board(key)
     return D.boardFrom(DungeonChromieDB.runs,key)
 end
+-- Fixed scoring targets in minutes. Sources and provisional values are listed in README.md.
+local referenceMinutes={
+    rfc=30, than=30, lorda=30, wc=35, dm=25,
+    sfk=25, bfd=30, stock=20, dig=27.5, gnom=35,
+    dala=35, rfk=25, smgy=20, smlib=25, smarm=25,
+    smcat=25, drown=35, rfd=25, ulda=45, krol=45,
+    zf=85, mara=60, st=65, alcaz=30, brd=60,
+    maw=60, dme=30, dmw=45, dmn=40, lbrs=60,
+    ubrs=60, strlive=40, strdead=35, scholo=50, terr=25,
+}
+function D.scoreTarget(key)
+    return referenceMinutes[key]*60
+end
+function D.runPoints(key,seconds)
+    return math.max(1,math.floor(200*D.scoreTarget(key)/seconds))
+end
 -- Per character, only the highest score for each dungeon contributes.
 function D.scoresFrom(runs)
     local players = {}
     for _, r in pairs(runs) do
-        local score = math.max(1, math.floor(360000 / r.total))
+        local score = D.runPoints(r.key,r.total)
         for _, m in ipairs(r.members) do
             local p = players[m.guid] or {name=m.name, best={}, points=0, guid=m.guid}
             p.class=p.class or m.class

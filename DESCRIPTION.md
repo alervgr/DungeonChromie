@@ -9,7 +9,7 @@ As each boss falls, the timer shows its name and portrait. If the record-setting
 ## Explore the leaderboards
 
 - **Groups** — Browse illustrated cards for 35 dungeons and wings. Open a time to see the party’s names, class icons, races, specializations, and levels. Each boss row shows the fight duration when available and the elapsed time at the kill.
-- **Individual** — Each character earns points from their best time in each dungeon. A 30-minute clear is worth 200 points. Improve it to 25 minutes and that dungeon contributes 240.
+- **Individual** — Each character earns points from their best time in each dungeon. Each dungeon and wing has its own target time. Matching the target earns 200 points. In Scholomance, a 50-minute clear earns 200 points and a 40-minute clear earns 250.
 - **Shared records** — Your history is saved locally. Players running DungeonChromie exchange records through their party, guild, and nearby friendly players, so the standings grow as you meet other groups.
 
 ## Getting started

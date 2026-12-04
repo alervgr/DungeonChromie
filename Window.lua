@@ -316,6 +316,8 @@ for i=1,6 do
     card:SetScript("OnMouseWheel",pageWheel)
     cards[i]=card
 end
+local scoringTarget=label(window,"GameFontHighlightSmall",19,-288)
+scoringTarget:SetWidth(232)
 local right=list(window,280,-154,512,10,30)
 local backToCatalog=button(window,L.dungeons,13,-245,242,function() selectMode("catalog") end)
 local groups=button(window,L.groups,82,-53,113,function() selectMode("catalog") end)
@@ -365,6 +367,8 @@ function D.refresh(reset)
     backToCatalog:SetShown(isGroup)
     sideTitle:SetText(isGroup and L.dungeons or L.scoring)
     scoreHelp:SetShown(not isGroup)
+    scoringTarget:SetShown(isGroup)
+    if isGroup then scoringTarget:SetText(L.scoreTarget.."  "..D.clock(D.scoreTarget(D.selected))) end
     banner:SetShown(isGroup)
     if isGroup then
         locationArt(selectedArt,D.selected)

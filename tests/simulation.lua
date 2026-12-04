@@ -72,6 +72,10 @@ for line in io.lines("DungeonChromie.toc") do
     if file then loadAddon(file) end
 end
 assert(SLASH_DUNGEONCHROMIE1=="/dchromie" and SLASH_DUNGEONCHROMIE2==nil)
+for _,dungeon in ipairs(D.catalog) do assert(D.runPoints(dungeon.key,1800)>0,dungeon.key) end
+assert(D.runPoints("scholo",3000)==200 and D.runPoints("scholo",2400)==250)
+assert(D.runPoints("smgy",1500)==160 and D.runPoints("smlib",1500)==200)
+assert(D.runPoints("dig",1650)==200 and D.runPoints("dm",604800)==1)
 assert(#D.catalog==35)
 for _,d in ipairs(D.catalog) do assert(d.map and D.hasFinalEvent[d.key],d.key) end
 event("ADDON_LOADED","DungeonChromie")
@@ -118,7 +122,7 @@ assert(timerFace.display==11070 and hudField("Gandling","text"))
 local first=D.board("scholo",true)[1]
 assert(first.total==100 and #first.members==2 and #first.splits==2)
 assert(first.splits[1].duration==30 and first.splits[1].at==40)
-assert(#D.scores()==2 and D.scores()[1].points==3600)
+assert(#D.scores()==2 and D.scores()[1].points==6000)
 -- The roster changes between attempts. The benchmark remains the overall leader.
 leave()
 env.group=2
@@ -133,7 +137,7 @@ assert(timerFace:IsShown() and hudField("−0:15","text"))
 assert(DungeonChromieSession.delta==-15)
 kill(2801,"Gandling",55)
 assert(#D.board("scholo",true)==2 and D.board("scholo",true)[1].total==80)
-assert(#D.scores()==3 and D.scores()[1].points==4500)
+assert(#D.scores()==3 and D.scores()[1].points==7500)
 -- Exercise the UI entry point and clock; spec overrides persist per character.
 SlashCmdList.DUNGEONCHROMIE("")
 local function visibleText(value)
