@@ -1,0 +1,19 @@
+# DungeonChromie
+
+Race the fastest dungeon group you’ve encountered in **World of Warcraft: Forever**. DungeonChromie starts the clock when you enter a dungeon and compares your party with the fastest run in your known records, regardless of group composition.
+
+## Race the clock
+
+As each boss falls, the timer shows its name and portrait. If the record-setting group fought the same boss, you’ll also see how far ahead or behind you are. The clock stops at the final boss and includes travel, wipes, and optional encounters along the way.
+
+## Explore the leaderboards
+
+- **Groups** — Browse illustrated cards for 35 dungeons and wings. Open a time to see the party’s names, class icons, races, specializations, and levels. Each boss row shows the fight duration when available and the elapsed time at the kill.
+- **Individual** — Each character earns points from their best time in each dungeon. A 30-minute clear is worth 200 points. Improve it to 25 minutes and that dungeon contributes 240.
+- **Shared records** — Your history is saved locally. Players running DungeonChromie exchange records through their party, guild, and nearby friendly players, so the standings grow as you meet other groups.
+
+## Getting started
+
+Click the hourglass on the minimap or type `/dchromie` to open the rankings. Enter a dungeon with a party of two to five and keep the same roster through the final boss for a ranked run. If several wings share a map, select your wing and click **Race this wing**. Your first ranked clear sets a benchmark if you haven’t received one yet.
+
+The interface follows your client language. DungeonChromie supports English, French, German, Italian, Korean, Brazilian Portuguese, Russian, Spanish, and Simplified and Traditional Chinese.

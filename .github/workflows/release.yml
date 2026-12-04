@@ -1,0 +1,39 @@
+name: Package and release
+
+on:
+  push:
+    tags:
+      - "**"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      CF_API_KEY: ${{ secrets.CF_API_KEY }}
+      WAGO_API_TOKEN: ${{ secrets.WAGO_API_TOKEN }}
+      GITHUB_OAUTH: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - name: Clone the project
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # the packager needs the tags
+
+      - name: Run regression suite
+        run: |
+          sudo apt-get update && sudo apt-get install -y lua5.1
+          lua5.1 tests/run.lua
+
+      - name: Configure DungeonChromie project IDs
+        env:
+          CURSE_ID: ${{ vars.CURSE_PROJECT_ID }}
+          WAGO_ID: ${{ vars.WAGO_PROJECT_ID }}
+        run: |
+          [[ "$CURSE_ID" =~ ^[0-9]+$ && "$WAGO_ID" =~ ^[A-Za-z0-9]+$ ]]
+          test -n "$CF_API_KEY" && test -n "$WAGO_API_TOKEN"
+          sed -i "/^## Version:/a ## X-Curse-Project-ID: $CURSE_ID\n## X-Wago-ID: $WAGO_ID" DungeonChromie.toc
+
+      - name: Package and upload
+        uses: BigWigsMods/packager@v2

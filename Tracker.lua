@@ -1,0 +1,337 @@
+local _, D = ...
+local L = D.L
+local events = CreateFrame("Frame")
+local encounters, bossUnits, specs = {}, {}, {}
+local function now() return GetServerTime() end
+function D.say(msg) print("|cffffcb65DungeonChromie|r  "..msg) end
+
+-- Forever exposes the class as a specialization. The actual branches have
+-- localized names and separate spent-point totals in the active trait config.
+local function talentBranch()
+    local traits=C_Traits
+    if not traits or not traits.GetConfigInfo or not traits.GetGroupDisplayInfoByTreeID or not traits.GetGroupCurrencyInfo then return end
+    local config=C_ClassTalents and C_ClassTalents.GetActiveConfigID and C_ClassTalents.GetActiveConfigID()
+    local api=C_SpecializationInfo
+    if not config and api and api.GetActiveSpecGroup and api.GetCombatConfigIDForSpecGroup then
+        local group=api.GetActiveSpecGroup()
+        if group then config=api.GetCombatConfigIDForSpecGroup(group) end
+    end
+    local info=config and traits.GetConfigInfo(config)
+    local winner,points,order=nil,0,math.huge
+    for _,tree in ipairs(info and info.treeIDs or {}) do
+        local names,ids={},{}
+        for _,g in ipairs(traits.GetGroupDisplayInfoByTreeID(tree) or {}) do
+            if g.displayName and g.displayName~="" and g.groupID then
+                names[g.groupID]=g
+                ids[#ids+1]=g.groupID
+            end
+        end
+        if #ids>0 then
+            for _,entry in ipairs(traits.GetGroupCurrencyInfo(config,ids) or {}) do
+                local group=names[entry.traitNodeGroupID]
+                local currency=entry.currencyInfos and entry.currencyInfos[1]
+                local spent=currency and (currency.spent or currency.spentInTree) or 0
+                if group and spent>0 then
+                    local index=group.orderIndex or group.groupID
+                    if spent>points or (spent==points and index<order) then
+                        winner,points,order=group.displayName,spent,index
+                    end
+                end
+            end
+        end
+    end
+    return winner
+end
+
+local function distinctSpec(name,unit)
+    local class,token=UnitClass(unit)
+    if type(name)=="string" and name~="" and name~=class and name:upper()~=token then
+        return name
+    end
+end
+
+local function ownSpec()
+    local branch=talentBranch()
+    if branch then return branch end
+    local best, points = nil, 0
+    local legacy=GetTalentTabInfo and GetNumTalentTabs and not (C_Traits and C_Traits.GetGroupCurrencyInfo)
+    for tab=1,(legacy and GetNumTalentTabs() or 0) do
+        local first, second, third, _, fifth = GetTalentTabInfo(tab)
+        local name,spent = second,fifth
+        if type(first)=="string" then name,spent=first,third end
+        if type(spent)=="number" and spent > points then best,points=name,spent end
+    end
+    if best then return best end
+    local declared=DungeonChromieDB and DungeonChromieDB.specs and DungeonChromieDB.specs[UnitGUID("player")]
+    if distinctSpec(declared,"player") then return declared end
+    local api=C_SpecializationInfo or {}
+    local get=api.GetSpecialization or GetSpecialization
+    local info=api.GetSpecializationInfo or GetSpecializationInfo
+    local index=get and get()
+    if index and info then
+        local first,name=info(index)
+        if type(first)=="table" then name=first.name end
+        if distinctSpec(name,"player") then return name end
+    end
+    return "?"
+end
+D.ownSpec = ownSpec
+
+local function inspectSpec(unit)
+    local api=C_SpecializationInfo or {}
+    local get=api.GetInspectSpecialization or GetInspectSpecialization
+    local info=api.GetSpecializationInfoByID or GetSpecializationInfoByID
+    if not get or not info then return end
+    local id=get(unit)
+    if id and id>0 then
+        local first,name=info(id)
+        if type(first)=="table" then name=first.name end
+        return distinctSpec(name,unit)
+    end
+end
+
+local function members()
+    local list = {}
+    for i=0,4 do
+        local u = i==0 and "player" or "party"..i
+        local guid = UnitGUID(u)
+        if guid then
+            local name, suffix = (UnitNameUnmodified or UnitName)(u)
+            if name and suffix and suffix~="" then
+                local sep = Constants and Constants.CharacterNameSeparatorConsts
+                name = name .. (RegionalUniqueNamesEnabled and RegionalUniqueNamesEnabled() and
+                    (sep and sep.CHARACTERNAME_SURNAME_SEPARATOR or " ") or "-") ..suffix
+            end
+            local spec = i==0 and ownSpec() or specs[guid]
+            if not spec then spec=inspectSpec(u) end
+            local _,class=UnitClass(u)
+            list[#list+1]={guid=guid,class=class,name=name or "?",race=UnitRace(u) or "?",
+                spec=spec or "?",level=math.max(0,UnitLevel(u) or 0)}
+        end
+    end
+    return list
+end
+
+function D.noteSpec(guid,spec)
+    specs[guid]=spec
+    local r=DungeonChromieSession
+    if r and not r.done then
+        for _,m in ipairs(r.members) do if m.guid==guid then m.spec=spec end end
+    end
+end
+
+-- Inspect one nearby party member at a time, leaving the player's inspect window alone.
+local requested,attempted=nil,{}
+C_Timer.NewTicker(3,function()
+    local r=DungeonChromieSession
+    if not r or r.done or r.outside or not NotifyInspect or not CanInspect or
+        InCombatLockdown() or (InspectFrame and InspectFrame:IsShown()) then return end
+    for i=1,4 do
+        local unit="party"..i
+        local guid=UnitGUID(unit)
+        if guid and (not specs[guid] or (specs[guid]=="?" or specs[guid]=="Sin determinar")) and
+            now()-(attempted[guid] or 0)>24 and CanInspect(unit) and CheckInteractDistance(unit,1) then
+            requested,attempted[guid]=guid,now()
+            NotifyInspect(unit)
+            return
+        end
+    end
+end)
+
+local function choose(key)
+    local r=DungeonChromieSession
+    r.key=key
+    r.target=D.board(key)[1]
+    if D.requestRecord then D.requestRecord(key,r.target) end
+    D.selected=key
+    if D.refresh then D.refresh() end
+end
+function D.chooseWing(key)
+    local r=DungeonChromieSession
+    if r and not r.done and not r.key and D.byKey[key] and
+        (r.unknown or D.byKey[key].map==r.map) then choose(key) end
+end
+
+local function zone()
+    local name,kind,_,_,_,_,_,map=GetInstanceInfo()
+    local r=DungeonChromieSession
+    if kind~="party" or IsInRaid() then
+        if r then r.outside=r.outside or now() end
+        encounters,bossUnits={},{}
+        return
+    end
+    if r and r.map==map and r.zone==name and
+        (not r.outside or (not r.done and now()-r.outside<1800)) then
+        r.outside=nil
+        if not r.done and r.key then
+            local best=D.board(r.key)[1]
+            if (r.target and r.target.id)~=(best and best.id) then r.delta=nil end
+            r.target=best
+        end
+        return
+    end
+    specs,attempted,requested={},{},nil
+    local choices=D.candidates(name,map)
+    DungeonChromieSession={start=now(),map=map,zone=name,members=members(),splits={},unknown=#choices==0}
+    encounters,bossUnits={},{}
+    if #choices==1 then choose(choices[1].key)
+    else D.say(L.choose) end
+    if D.requestSpecs then D.requestSpecs() end
+end
+
+local function finish()
+    local r=DungeonChromieSession
+    if not r or r.outside or r.done or not r.key or #r.splits==0 then return end
+    local last=r.splits[#r.splits]
+    r.done=true
+    if #r.members<2 or r.changed then
+        D.say(L.unranked)
+        return
+    end
+    local guids={}
+    for _,m in ipairs(r.members) do guids[#guids+1]=m.guid end
+    table.sort(guids)
+    local result={id=guids[1]..":"..r.key..":"..(r.start+last.at),
+        key=r.key,total=last.at,members=r.members,splits=r.splits}
+    if D.save(result) then
+        D.say(L.completed:format(D.byKey[r.key].name,D.clock(result.total)))
+        if D.broadcast then D.broadcast(result) end
+    end
+end
+
+
+local function split(id,name,start,guid)
+    local r=DungeonChromieSession
+    if not r or r.outside or r.done then return end
+    local at=math.max(1,now()-r.start)
+    local last=r.splits[#r.splits]
+    if last and last.name==name and math.abs(last.at-at)<=4 then
+        last.guid=last.guid or guid
+        return
+    end
+    local item={id=id,name=name or L.boss,at=at,duration=start and math.max(0,now()-start),guid=guid}
+    r.splits[#r.splits+1]=item
+    D.say(item.name.."  "..D.clock(at)..(item.duration and " · "..L.combat.." "..D.clock(item.duration) or ""))
+    r.delta=nil
+    for _,s in ipairs(r.target and r.target.splits or {}) do
+        if (s.id==id or s.name==name) then r.delta=at-s.at break end
+    end
+    if D.refresh then D.refresh() end
+end
+
+local function encounterKill(id,name)
+    local r=DungeonChromieSession
+    if not r or r.outside or r.done then return end
+    local key=D.finalEncounter[id]
+    local final=key and (key==r.key or (not r.key and D.byKey[key].map==r.map))
+    if final and not r.key then choose(key) end
+    split("e"..id,name,encounters[id])
+    if final then finish() end
+end
+
+local function npcID(guid)
+    if guid and guid:match("^Creature%-") then return tonumber((select(6,strsplit("-",guid)))) end
+end
+local function observe()
+    local r=DungeonChromieSession
+    if not r or r.outside or r.done then return end
+    for i=1,5 do
+        local guid=UnitGUID("boss"..i)
+        if guid then bossUnits[guid]=bossUnits[guid] or now() end
+    end
+end
+local function combat()
+    local r=DungeonChromieSession
+    if not r or r.outside or r.done then return end
+    local _,event,_,src,_,_,_,dst,name=CombatLogGetCurrentEventInfo()
+    if event=="UNIT_DIED" then
+        local npc=npcID(dst)
+        if not npc then return end
+        local final
+        for _,d in ipairs(D.catalog) do
+            if d.final==npc and (d.key==r.key or (d.map==r.map and not r.key)) then final=d break end
+        end
+        if final and not r.key then choose(final.key) end
+        if final or bossUnits[dst] then
+            -- Multi-actor encounters are timed as one fight by ENCOUNTER_END.
+            if not next(encounters) or (final and not D.hasFinalEvent[final.key]) then
+                local _,engage=next(encounters)
+                split("n"..npc,name,engage or bossUnits[dst],dst)
+                if final then finish() end
+            end
+        end
+    elseif event:find("_DAMAGE",1,true) or event:find("_MISSED",1,true) then
+        for _,guid in ipairs({src or "",dst or ""}) do
+            local npc=npcID(guid)
+            local d=r.key and D.byKey[r.key]
+            if npc and (D.bossNPC[npc] or (d and npc==d.final)) then bossUnits[guid]=bossUnits[guid] or now() end
+        end
+    end
+end
+
+local function roster()
+    local r=DungeonChromieSession
+    if not r or r.outside or r.done then return end
+    local current=members()
+    -- Allow loading party units to resolve before the first fight.
+    if #r.splits==0 and not next(encounters) and now()-r.start<=15 then r.members=current return end
+    local present={}
+    for _,m in ipairs(current) do present[m.guid]=m end
+    if #current~=#r.members then r.changed=true end
+    for _,m in ipairs(r.members) do
+        if not present[m.guid] then r.changed=true end
+    end
+end
+
+for _,e in ipairs({"ADDON_LOADED","PLAYER_ENTERING_WORLD","ZONE_CHANGED_NEW_AREA","GROUP_ROSTER_UPDATE",
+    "INSTANCE_ENCOUNTER_ENGAGE_UNIT","ENCOUNTER_START","ENCOUNTER_END","COMBAT_LOG_EVENT_UNFILTERED",
+    "TRAIT_CONFIG_UPDATED","ACTIVE_PLAYER_SPECIALIZATION_CHANGED","PLAYER_TALENT_UPDATE",
+    "BOSS_KILL","INSPECT_READY","PLAYER_REGEN_ENABLED"}) do
+    if e~="COMBAT_LOG_EVENT_UNFILTERED" or CombatLogGetCurrentEventInfo then
+        pcall(events.RegisterEvent,events,e)
+    end
+end
+events:SetScript("OnEvent",function(_,event,...)
+    if event=="ADDON_LOADED" then
+        if ...=="DungeonChromie" then
+            DungeonChromieDB=DungeonChromieDB or {}
+            DungeonChromieDB.runs=DungeonChromieDB.runs or {}
+        end
+    elseif event=="PLAYER_ENTERING_WORLD" or event=="ZONE_CHANGED_NEW_AREA" then zone()
+    elseif event=="INSPECT_READY" then
+        local guid=...
+        if requested and requested==guid then
+            for i=1,4 do
+                local unit="party"..i
+                if UnitGUID(unit)==guid then
+                    local name=inspectSpec(unit)
+                    if name then D.noteSpec(guid,name) end
+                end
+            end
+            requested=nil
+        end
+    elseif event=="TRAIT_CONFIG_UPDATED" or event=="ACTIVE_PLAYER_SPECIALIZATION_CHANGED" or event=="PLAYER_TALENT_UPDATE" then
+        local guid=UnitGUID("player")
+        local spec=ownSpec()
+        if guid and specs[guid]~=spec then
+            D.noteSpec(guid,spec)
+            if D.shareSpec then D.shareSpec() end
+        end
+        if D.refreshBuild then D.refreshBuild() end
+    elseif event=="GROUP_ROSTER_UPDATE" then roster()
+    elseif event=="INSTANCE_ENCOUNTER_ENGAGE_UNIT" then observe()
+    elseif event=="COMBAT_LOG_EVENT_UNFILTERED" then combat()
+    elseif event=="ENCOUNTER_START" then
+        local id=...
+        encounters[id]=now()
+        observe()
+    elseif event=="ENCOUNTER_END" then
+        local id,name,_,_,won=...
+        if won==1 then encounterKill(id,name) end
+        encounters[id]=nil
+        bossUnits={}
+    elseif event=="BOSS_KILL" then
+        local id,name=...
+        encounterKill(id,name)
+    elseif event=="PLAYER_REGEN_ENABLED" and not next(encounters) then bossUnits={} end
+end)

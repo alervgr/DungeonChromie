@@ -1,0 +1,10 @@
+package-as: DungeonChromie
+manual-changelog:
+  filename: CHANGELOG.md
+  markup-type: markdown
+
+ignore:
+  - Media/Icon.png
+  - tests
+  - dist
+  - DESCRIPTION.md

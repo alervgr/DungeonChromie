@@ -1,0 +1,307 @@
+-- Run from the repository root with Lua 5.1.
+local frames,tickers,messages={}, {}, {}
+local env={clock=1000,map=289,name="Scholomance",kind="party",group=1,guild=true}
+local D={}
+function GetServerTime() return env.clock end
+GetTime=GetServerTime
+function GetInstanceInfo() return env.name,env.kind,0,"",5,nil,nil,env.map end
+function UnitGUID(u)
+    if u=="player" then return "Player-1-A" end
+    if u=="party1" and env.group>0 then return "Player-1-"..env.group end
+end
+function UnitName(u) return u,"Cromi" end
+function UnitClass() return "Brujo","WARLOCK" end
+function GetGuildInfo() return env.guildName end
+env.guildName="Guardianes"
+RAID_CLASS_COLORS={WARLOCK={r=.53,g=.53,b=.93}}
+function UnitLevel() return 55 end
+function UnitRace() return "Gnomo" end
+function IsInRaid() return false end
+function IsInGuild() return env.guild end
+function IsInGroup(category) return not category and env.group>0 end
+LE_PARTY_CATEGORY_INSTANCE=2
+function GetSpecialization() return 1 end
+function GetSpecializationInfo() return 62,"Arcano" end
+function strsplit(sep,input)
+    local result={}
+    for s in (input..sep):gmatch("(.-)"..sep) do result[#result+1]=s end
+    return unpack(result)
+end
+local noop=function() end
+local widget={}
+function widget:SetScript(k,v) self[k]=v end
+function widget:RegisterEvent(k) self.events[k]=true end
+function widget:SetShown(v)
+    local was=self.shown
+    self.shown=v
+    if v and not was and rawget(self,"OnShow") then self:OnShow() end
+end
+function widget:Hide() self.shown=false end
+function widget:IsShown() return self.shown end
+function widget:GetFrameLevel() return 2 end
+function widget:GetWidth() return 150 end
+widget.GetHeight=widget.GetWidth
+function SetPortraitTextureFromCreatureDisplayID(texture,id) texture.display=id end
+function widget:SetTexture(path) self.texture=path end
+function widget:SetText(t) self.text=t end
+function widget:SetUnit(unit) self.modelUnit=unit end
+function widget:SetPortraitZoom(zoom) self.portraitZoom=zoom end
+function CreateFrame(kind,name)
+    local o=setmetatable({events={},shown=true,kind=kind,frameName=name},{__index=function(_,k) return widget[k] or noop end})
+    frames[#frames+1]=o
+    return o
+end
+widget.CreateFontString=CreateFrame
+widget.CreateTexture=CreateFrame
+Minimap=CreateFrame()
+UIParent=CreateFrame()
+UISpecialFrames={}
+SlashCmdList={}
+C_Timer={NewTicker=function(interval,cb) tickers[interval]=cb end}
+C_ChatInfo={RegisterAddonMessagePrefix=noop,SendAddonMessage=function(p,msg,ch)
+    messages[#messages+1]={p,msg,ch}
+end}
+local function event(e,...)
+    for _,f in ipairs(frames) do if f.events[e] then f:OnEvent(e,...) end end
+end
+function GetCurrentRegion() return 3 end
+function GetLocale() return TEST_LOCALE or "esES" end
+local function loadAddon(file) assert(loadfile(file..".lua"))("DungeonChromie",D) end
+for line in io.lines("DungeonChromie.toc") do
+    local file=line:match("^([%w/]+)%.lua$")
+    if file then loadAddon(file) end
+end
+assert(SLASH_DUNGEONCHROMIE1=="/dchromie" and SLASH_DUNGEONCHROMIE2==nil)
+assert(#D.catalog==35)
+for _,d in ipairs(D.catalog) do assert(d.map and D.hasFinalEvent[d.key],d.key) end
+event("ADDON_LOADED","DungeonChromie")
+event("PLAYER_LOGIN")
+local function enter()
+    env.kind="party"
+    event("PLAYER_ENTERING_WORLD")
+end
+local function leave()
+    env.kind="none"
+    event("ZONE_CHANGED_NEW_AREA")
+end
+local function kill(id,name,duration)
+    event("ENCOUNTER_START",id,name)
+    env.clock=env.clock+duration
+    event("ENCOUNTER_END",id,name,1,2,1)
+    event("BOSS_KILL",id,name)
+end
+local function hudField(value,field)
+    for _,frame in ipairs(frames) do
+        if type(frame.kind)=="table" and frame.kind.frameName=="DungeonChromieTimer" and rawget(frame,field)==value then return frame end
+    end
+end
+enter()
+assert(DungeonChromieSession.key=="scholo")
+event("ENCOUNTER_START",123,"Intento")
+env.clock=1010
+event("ENCOUNTER_END",123,"Intento",1,2,0)
+assert(#DungeonChromieSession.splits==0)
+kill(2804,"Jandice",30)
+tickers[.25]()
+local timerFace=assert(hudField(D.bossPortraits.e2804,"display"))
+assert(timerFace:IsShown() and hudField("Jandice","text") and not DungeonChromieSession.delta)
+event("PLAYER_ENTERING_WORLD")
+assert(#DungeonChromieSession.splits==1)
+leave()
+assert(DungeonChromieSession.outside)
+env.clock=1050
+enter()
+assert(DungeonChromieSession.start==1000 and not DungeonChromieSession.outside)
+kill(2801,"Gandling",50)
+tickers[.25]()
+assert(timerFace.display==11070 and hudField("Gandling","text"))
+local first=D.board("scholo",true)[1]
+assert(first.total==100 and #first.members==2 and #first.splits==2)
+assert(first.splits[1].duration==30 and first.splits[1].at==40)
+assert(#D.scores()==2 and D.scores()[1].points==3600)
+-- The roster changes between attempts. The benchmark remains the overall leader.
+leave()
+env.group=2
+env.clock=1200
+enter()
+tickers[.25]()
+assert(not timerFace:IsShown())
+assert(DungeonChromieSession.target==first)
+kill(2804,"Jandice",25)
+tickers[.25]()
+assert(timerFace:IsShown() and hudField("−0:15","text"))
+assert(DungeonChromieSession.delta==-15)
+kill(2801,"Gandling",55)
+assert(#D.board("scholo",true)==2 and D.board("scholo",true)[1].total==80)
+assert(#D.scores()==3 and D.scores()[1].points==4500)
+-- Exercise the UI entry point and clock; spec overrides persist per character.
+SlashCmdList.DUNGEONCHROMIE("")
+local function visibleText(value)
+    for _,f in ipairs(frames) do if f.text==value then return true end end
+end
+local portrait
+for _,f in ipairs(frames) do if f.kind=="PlayerModel" then portrait=f end end
+assert(portrait and portrait.modelUnit=="player" and portrait.portraitZoom==1)
+assert(visibleText("player-Cromi") and visibleText("<Guardianes>") and visibleText("Brujo  ·  Arcano"))
+env.guildName=nil
+event("PLAYER_GUILD_UPDATE","player")
+assert(visibleText(D.L.noGuild) and not visibleText("<Guardianes>"))
+tickers[.25]()
+SlashCmdList.DUNGEONCHROMIE("spec Escarcha")
+assert(D.ownSpec()=="Escarcha" and visibleText("Brujo  ·  Escarcha"))
+SlashCmdList.DUNGEONCHROMIE("spec auto")
+assert(D.ownSpec()=="Arcano")
+-- Every card is reachable, including the partially filled final page.
+local cards={}
+for _,frame in ipairs(frames) do
+    if rawget(frame,"art") and rawget(frame,"key") then cards[#cards+1]=frame end
+end
+assert(#cards==6)
+for page=1,6 do
+    for i,card in ipairs(cards) do
+        local dungeon=D.catalog[(page-1)*6+i]
+        assert(card:IsShown()==(dungeon~=nil))
+        if dungeon then assert(card.key==dungeon.key and card.caption.text==dungeon.name) end
+    end
+    cards[1]:OnMouseWheel(-1)
+end
+assert(cards[4].key=="scholo" and cards[4].time.text==D.L.record.."  1:20")
+cards[4]:OnClick()
+assert(D.selected=="scholo" and visibleText(D.byKey.scholo.name))
+
+-- Switching tabs after selecting a dungeon must clear its artwork and controls.
+local function findButton(caption)
+    for _,f in ipairs(frames) do
+        if rawget(f,"caption") and f.caption.text==caption then return f end
+    end
+    error(caption)
+end
+local selectedArt,scoreHelp
+for _,f in ipairs(frames) do
+    if type(f.texture)=="string" and f.texture:match("Dungeons$") then
+        local isCard=false
+        for _,card in ipairs(cards) do if card.art==f then isCard=true end end
+        if not isCard then selectedArt=f end
+    end
+    if f.text==D.L.scoreHelp then scoreHelp=f end
+end
+local back=findButton(D.L.dungeons)
+assert(selectedArt:IsShown() and back:IsShown() and not scoreHelp:IsShown())
+findButton(D.L.individual):OnClick()
+assert(not selectedArt:IsShown() and not back:IsShown() and scoreHelp:IsShown())
+assert(visibleText(D.L.ranking) and visibleText(D.L.scoring))
+findButton(D.L.groups):OnClick()
+cards[4]:OnClick()
+assert(selectedArt:IsShown() and back:IsShown() and not scoreHelp:IsShown())
+
+-- Exercise real roster icons, boss names and individual scores.
+local function firstRow()
+    for _,frame in ipairs(frames) do
+        if rawget(frame,"item") and frame:IsShown() then return frame end
+    end
+end
+local _,icons=firstRow().item.text:gsub("|TInterface","")
+assert(icons==2 and firstRow().item.value=="1:20")
+firstRow():OnClick()
+assert(firstRow().item.text:find("|TInterface",1,true) and visibleText("Jandice"))
+assert(D.bossPortraits.e479==10698 and D.bossPortraits.n10439==12818 and D.bossPortraits.e484==10729)
+local face
+for _,f in ipairs(frames) do
+    if rawget(f,"item") and f.item.boss=="e2801" then face=f.portrait end
+end
+assert(face and face:IsShown() and face.display==11070)
+findButton(D.L.individual):OnClick()
+assert(firstRow().item.text:find("|TInterface",1,true) and firstRow().item.value:match("%d+"))
+-- Forever reports the class as the specialization, regardless of build.
+local originalClass,originalSpec=UnitClass,GetSpecializationInfo
+local active,spent=1,{5,20,0}
+local middleBranch="Demonology"
+C_ClassTalents={GetActiveConfigID=function() return active end}
+C_Traits={
+    GetConfigInfo=function(id) return {treeIDs={id+100}} end,
+    GetGroupDisplayInfoByTreeID=function(tree)
+        assert(tree==active+100)
+        return {{groupID=2,orderIndex=1,displayName=middleBranch},
+                {groupID=1,orderIndex=0,displayName="Affliction"},
+                {groupID=3,orderIndex=2,displayName="Destruction"}}
+    end,
+    GetGroupCurrencyInfo=function(id,ids)
+        assert(id==active and #ids==3)
+        local result={}
+        for _,group in ipairs(ids) do
+            result[#result+1]={traitNodeGroupID=group,currencyInfos={{spent=spent[group]}}}
+        end
+        return result
+    end,
+}
+local branches={Warlock="Demonology",Mage="Fire",Druid="Feral Combat",Warrior="Fury",
+    Rogue="Combat",Paladin="Protection",Hunter="Marksmanship",Shaman="Enhancement",Priest="Holy"}
+for class,branch in pairs(branches) do
+    middleBranch=branch
+    UnitClass=function() return class,class:upper() end
+    GetSpecializationInfo=function() return 1,class end
+    assert(D.ownSpec()==branch,class)
+end
+middleBranch=branches.Warlock
+UnitClass=function() return "Warlock","WARLOCK" end
+GetSpecializationInfo=function() return 1,"Warlock" end
+event("TRAIT_CONFIG_UPDATED",active)
+assert(visibleText("Warlock  ·  Demonology"))
+active,spent=2,{0,10,31}
+event("ACTIVE_PLAYER_SPECIALIZATION_CHANGED")
+assert(visibleText("Warlock  ·  Destruction"))
+spent={10,10,0}
+assert(D.ownSpec()=="Affliction")
+spent={0,0,0}
+assert(D.ownSpec()=="?")
+C_ClassTalents,C_Traits=nil,nil
+UnitClass,GetSpecializationInfo=originalClass,originalSpec
+
+-- Replay transmitted packets on an empty receiver and then replay duplicates.
+for i=1,200 do tickers[.18]() end
+DungeonChromieDB.runs={}
+for pass=1,2 do
+    for _,v in ipairs(messages) do event("CHAT_MSG_ADDON",v[1],v[2],v[3],"Observador") end
+end
+assert(#D.board("scholo",true)==2 and D.board("scholo",true)[1].total==80)
+assert(#D.board("scholo")[1].members==2 and #D.board("scholo")[1].splits==2)
+event("CHAT_MSG_ADDON","DungeonCromi1","H\t1\tbad\tscholo\t1\t2\t1","GUILD","Otro")
+event("CHAT_MSG_ADDON","DungeonCromi1","E\t1","GUILD","Otro")
+assert(not DungeonChromieDB.runs.bad)
+-- Both shared-map wings and a Forever-only instance close on their final encounter.
+leave()
+env.map,env.name=189,"Scarlet Monastery"
+enter()
+assert(not DungeonChromieSession.key)
+D.chooseWing("smlib")
+kill(447,"Doan",55)
+assert(#D.board("smlib",true)==1)
+leave()
+env.map,env.name=3065,"Lokalisierter Name"
+enter()
+kill(3496,"Durgen",60)
+assert(#D.board("than",true)==1)
+print("OK: catalog, tracking, wipes, reload, re-entry, group changes, target, points, UI, sharing and wings")
+
+-- Prove the same rule for every dungeon, including each wing on a shared map.
+DungeonChromieDB.runs={}
+for _,d in ipairs(D.catalog) do
+    local final
+    for id,key in pairs(D.finalEncounter) do if key==d.key then final=id break end end
+    for attempt=1,2 do
+        leave()
+        env.map,env.name=d.map,"Nombre localizado"
+        env.clock=env.clock+60
+        env.group=attempt
+        enter()
+        if d.family then D.chooseWing(d.key) end
+        local r=DungeonChromieSession
+        assert(r.key==d.key,d.key)
+        if attempt==1 then assert(not r.target,d.key)
+        else assert(r.target.key==d.key and r.target.total==120,d.key) end
+        kill(final,"Final "..d.key,attempt==1 and 120 or 110)
+        assert(r.done and #D.board(d.key,true)==attempt,d.key)
+    end
+    assert(D.board(d.key)[1].total==110,d.key)
+end
+print("OK: 70 runs, 35 independent leaderboards, fastest time across different groups in every dungeon")

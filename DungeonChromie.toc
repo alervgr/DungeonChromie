@@ -1,0 +1,35 @@
+## Interface: 16001
+## Title: DungeonChromie
+## Notes: Dungeon rankings and races against the fastest known group.
+## Notes-deDE: Dungeonranglisten und Zeitrennen gegen die schnellste bekannte Gruppe.
+## Notes-esES: Clasificaciones de mazmorras y contrarreloj contra el grupo más rápido conocido.
+## Notes-esMX: Clasificaciones de mazmorras y contrarreloj contra el grupo más rápido conocido.
+## Notes-frFR: Classements de donjons et courses contre le meilleur temps connu.
+## Notes-itIT: Classifiche delle spedizioni e corse contro il miglior tempo conosciuto.
+## Notes-koKR: 던전 순위를 확인하고 가장 빠른 파티의 기록에 도전하세요.
+## Notes-ptBR: Classificações de masmorras e corridas contra o melhor tempo conhecido.
+## Notes-ruRU: Рейтинги подземелий и забеги на лучшее известное время.
+## Notes-zhCN: 查看地下城排名，挑战已知最快队伍的纪录。
+## Notes-zhTW: 查看地城排名，挑戰已知最快隊伍的紀錄。
+## Author: alervgr
+## Version: @project-version@
+## IconTexture: Interface\AddOns\DungeonChromie\Media\Icon
+## SavedVariables: DungeonChromieDB
+## SavedVariablesPerCharacter: DungeonChromieSession
+
+Locale.lua
+Locales/esES.lua
+Locales/deDE.lua
+Locales/frFR.lua
+Locales/itIT.lua
+Locales/ptBR.lua
+Locales/ruRU.lua
+Locales/koKR.lua
+Locales/zhCN.lua
+Locales/zhTW.lua
+Catalog.lua
+BossPortraits.lua
+Records.lua
+Tracker.lua
+Sharing.lua
+Window.lua

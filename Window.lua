@@ -1,0 +1,487 @@
+local _, D = ...
+local L = D.L
+local gold={1,.84,.53}
+local edge={.48,.35,.19}
+local white="Interface\\Buttons\\WHITE8X8"
+local media="Interface\\AddOns\\DungeonChromie\\Media\\"
+local function label(parent,font,x,y)
+    local f=parent:CreateFontString(nil,"OVERLAY",font)
+    f:SetPoint("TOPLEFT",x,y)
+    f:SetJustifyH("LEFT")
+    return f
+end
+local function rect(parent,layer,x,y,w,h,r,g,b,a)
+    local t=parent:CreateTexture(nil,layer)
+    t:SetPoint("TOPLEFT",x,y)
+    t:SetSize(w,h)
+    t:SetColorTexture(r,g,b,a or 1)
+    return t
+end
+local function skin(f,r,g,b)
+    f:SetBackdrop({bgFile=white,edgeFile=white,edgeSize=1})
+    f:SetBackdropColor(r,g,b,1)
+    f:SetBackdropBorderColor(unpack(edge))
+end
+local function button(parent,text,x,y,w,action)
+    local b=CreateFrame("Button",nil,parent,"BackdropTemplate")
+    b:SetSize(w,25)
+    b:SetPoint("TOPLEFT",x,y)
+    skin(b,.095,.105,.10)
+    b.caption=b:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
+    b.caption:SetPoint("CENTER")
+    b.caption:SetText(text)
+    b:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight","ADD")
+    b:SetScript("OnClick",action)
+    return b
+end
+local function panel(name,w,h)
+    local f=CreateFrame("Frame",name,UIParent,"BackdropTemplate")
+    f:SetSize(w,h)
+    skin(f,.032,.052,.059)
+    f:SetMovable(true)
+    f:EnableMouse(true)
+    f:RegisterForDrag("LeftButton")
+    f:SetScript("OnDragStart",f.StartMoving)
+    f:SetScript("OnDragStop",f.StopMovingOrSizing)
+    f:SetClampedToScreen(true)
+    f:Hide()
+    return f
+end
+local window=panel("DungeonChromieWindow",804,500)
+window:SetPoint("CENTER")
+window:SetFrameStrata("DIALOG")
+table.insert(UISpecialFrames,"DungeonChromieWindow")
+rect(window,"BACKGROUND",2,-2,800,97,.063,.078,.079)
+rect(window,"ARTWORK",2,-99,800,2,.56,.39,.18)
+local crest=window:CreateTexture(nil,"ARTWORK")
+crest:SetSize(52,52)
+crest:SetPoint("TOPLEFT",19,-19)
+crest:SetTexture(media.."Icon")
+label(window,"GameFontNormalLarge",82,-19):SetText("DungeonChromie")
+local close=CreateFrame("Button",nil,window,"UIPanelCloseButton")
+close:SetPoint("TOPRIGHT",-3,-3)
+
+-- Use the unit's portrait camera so the framing follows race and body size.
+local portraitFrame=CreateFrame("Frame",nil,window,"BackdropTemplate")
+portraitFrame:SetPoint("TOPLEFT",455,-12)
+portraitFrame:SetSize(74,76)
+skin(portraitFrame,.10,.14,.15)
+local portrait=CreateFrame("PlayerModel",nil,portraitFrame)
+portrait:SetPoint("TOPLEFT",2,-2)
+portrait:SetPoint("BOTTOMRIGHT",-2,2)
+portrait:EnableMouse(false)
+local playerName=label(window,"GameFontNormalLarge",541,-16)
+local guild=label(window,"GameFontHighlightSmall",542,-42)
+local build=label(window,"GameFontHighlight",542,-63)
+for _,f in ipairs({playerName,guild,build}) do
+    f:SetWidth(224)
+    f:SetWordWrap(false)
+end
+guild:SetTextColor(.65,.82,.78)
+local function refreshProfile()
+    local name,suffix=(UnitNameUnmodified or UnitName)("player")
+    if suffix and suffix~="" then
+        local sep=Constants and Constants.CharacterNameSeparatorConsts
+        name=(name or "")..(RegionalUniqueNamesEnabled and RegionalUniqueNamesEnabled() and
+            (sep and sep.CHARACTERNAME_SURNAME_SEPARATOR or " ") or "-")..suffix
+    end
+    playerName:SetText(name or "")
+    local guildName=GetGuildInfo("player")
+    guild:SetText(guildName and ("<"..guildName..">") or L.noGuild)
+    local class,token=UnitClass("player")
+    local color=RAID_CLASS_COLORS and RAID_CLASS_COLORS[token]
+    build:SetText((class or "").."  ·  "..D.displaySpec(D.ownSpec()))
+    build:SetTextColor(color and color.r or 1,color and color.g or .88,color and color.b or .67)
+end
+function D.refreshBuild()
+    if window:IsShown() then refreshProfile() end
+end
+local function refreshModel()
+    portrait:SetUnit("player")
+    portrait:SetPortraitZoom(1)
+    portrait:SetFacing(.13)
+end
+window:RegisterEvent("PLAYER_GUILD_UPDATE")
+window:RegisterEvent("UNIT_MODEL_CHANGED")
+window:RegisterEvent("PLAYER_EQUIPMENT_CHANGED")
+window:SetScript("OnEvent",function(self,event,unit)
+    if not self:IsShown() then return end
+    if event=="PLAYER_EQUIPMENT_CHANGED" or (event=="UNIT_MODEL_CHANGED" and unit=="player") then
+        refreshModel()
+    else
+        refreshProfile()
+    end
+end)
+
+local gallery=window:CreateTexture(nil,"BACKGROUND",nil,1)
+gallery:SetPoint("TOPLEFT",270,-102)
+gallery:SetSize(532,396)
+gallery:SetTexture(media.."Vault")
+rect(window,"ARTWORK",268,-101,2,397,.36,.28,.16)
+rect(window,"ARTWORK",270,-102,532,46,.025,.048,.053,.91)
+rect(window,"ARTWORK",270,-147,532,1,.48,.35,.19)
+local emptyPlate=rect(window,"ARTWORK",270,-426,532,72,.025,.042,.044,.88)
+local emptyLabel=label(window,"GameFontHighlight",288,-449)
+emptyLabel:SetWidth(490)
+emptyLabel:SetText(L.empty)
+local function arrow(parent,x,y,direction,click)
+    local b=CreateFrame("Button",nil,parent)
+    b:SetPoint("TOPLEFT",x,y)
+    b:SetSize(22,22)
+    local base="Interface\\Buttons\\UI-ScrollBar-Scroll"..direction.."Button-"
+    b:SetNormalTexture(base.."Up")
+    b:SetPushedTexture(base.."Down")
+    b:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight","ADD")
+    b:SetScript("OnClick",click)
+    return b
+end
+local function setBossPortrait(texture,id)
+    local display=D.bossPortraits[id]
+    if display and SetPortraitTextureFromCreatureDisplayID then
+        SetPortraitTextureFromCreatureDisplayID(texture,display)
+    else
+        texture:SetTexture("Interface\\TargetingFrame\\UI-TargetingFrame-Skull")
+    end
+end
+local function list(parent,x,y,w,count,height)
+    local f=CreateFrame("Frame",nil,parent)
+    f:SetPoint("TOPLEFT",x,y)
+    f:SetSize(w,count*height)
+    local data,offset,rows={},0,{}
+    local up,down
+    local function paint()
+        up:SetShown(offset>0)
+        down:SetShown(offset+count<#data)
+        for i,b in ipairs(rows) do
+            local item=data[offset+i]
+            b.item=item
+            b:SetShown(item~=nil)
+            if item then
+                local inset=item.boss and 29 or 0
+                b.portrait:SetShown(item.boss~=nil)
+                if item.boss then
+                    setBossPortrait(b.portrait,item.boss)
+                end
+                b.caption:ClearAllPoints()
+                b.caption:SetPoint("TOPLEFT",10+inset,-6)
+                b.caption:SetWidth((item.middle and w-212 or item.value and w-110 or w-20)-inset)
+                b.caption:SetText(item.text)
+                b.middle:SetText(item.middle or "")
+                b.value:SetText(item.value or "")
+                b.caption:SetTextColor(unpack(item.active and gold or {.86,.86,.80}))
+                b.fill:SetColorTexture(item.active and .20 or .064,item.active and .17 or .092,
+                    item.active and .10 or .099,item.active and 1 or .94)
+                b.mark:SetShown(item.active and true or false)
+            end
+        end
+    end
+    local function scroll(step)
+        offset=math.max(0,math.min(math.max(0,#data-count),offset+step))
+        paint()
+    end
+    f:EnableMouseWheel(true)
+    f:SetScript("OnMouseWheel",function(_,d) scroll(-d*3) end)
+    for i=1,count do
+        local b=CreateFrame("Button",nil,f)
+        b:SetSize(w,height)
+        rect(b,"BORDER",0,-height+1,w,1,.46,.34,.18,.72)
+        b:SetPoint("TOPLEFT",0,-(i-1)*height)
+        b.fill=rect(b,"BACKGROUND",0,-1,w,height-2,.064,.092,.099)
+        b.mark=rect(b,"ARTWORK",0,-2,3,height-4,.93,.68,.32)
+        b:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight","ADD")
+        b.portrait=b:CreateTexture(nil,"ARTWORK")
+        b.portrait:SetSize(25,25)
+        b.portrait:SetPoint("LEFT",9,0)
+        b.caption=label(b,"GameFontHighlight",10,-6)
+        b.caption:SetWidth(w-20)
+        b.caption:SetWordWrap(false)
+        b.middle=label(b,"GameFontHighlightSmall",w-202,-8)
+        b.value=label(b,"GameFontNormal",w-102,-7)
+        for _,field in ipairs({b.middle,b.value}) do
+            field:SetWidth(90)
+            field:SetWordWrap(false)
+            field:SetJustifyH("RIGHT")
+        end
+        b:SetScript("OnClick",function(self) if self.item and self.item.click then self.item.click() end end)
+        b:SetScript("OnEnter",function(self)
+            if self.item and self.caption:IsTruncated() then
+                GameTooltip:SetOwner(self,"ANCHOR_RIGHT")
+                GameTooltip:SetText(self.item.text)
+                GameTooltip:Show()
+            end
+        end)
+        b:SetScript("OnLeave",function() GameTooltip:Hide() end)
+        rows[i]=b
+    end
+    up=arrow(parent,x+w-46,y+32,"Up",function() scroll(-count) end)
+    down=arrow(parent,x+w-22,y+32,"Down",function() scroll(count) end)
+    return function(items,reset)
+        data=items
+        if reset then offset=0 end
+        scroll(0)
+    end
+end
+
+local sideTitle=label(window,"GameFontNormal",19,-119)
+local scoreHelp=label(window,"GameFontHighlight",19,-152)
+scoreHelp:SetWidth(228)
+scoreHelp:SetText(L.scoreHelp)
+local title=label(window,"GameFontNormalLarge",286,-116)
+title:SetWidth(444)
+title:SetWordWrap(false)
+-- Each tile is 512 x 128 in the shared 2048 x 1024 atlas. Related wings
+-- intentionally share their location art and keep separate names and records.
+local tiles={
+    rfc=1,than=2,lorda=3,wc=4,dm=5,sfk=6,bfd=7,stock=8,dig=9,gnom=10,dala=11,rfk=12,
+    smgy=13,smlib=13,smarm=13,smcat=13,drown=14,rfd=12,ulda=15,krol=12,zf=16,mara=17,
+    st=14,alcaz=8,brd=18,maw=12,dme=19,dmw=19,dmn=19,lbrs=18,ubrs=18,strlive=3,
+    strdead=3,scholo=20,terr=15,
+}
+local function locationArt(texture,key,verticalInset)
+    local n=tiles[key]-1
+    local x,y=(n%4)/4,math.floor(n/4)/8
+    texture:SetTexture(media.."Dungeons")
+    local inset=verticalInset or .001
+    texture:SetTexCoord(x+.001,x+.249,y+inset,y+.125-inset)
+end
+local banner=window:CreateTexture(nil,"ARTWORK",nil,2)
+banner:SetPoint("TOPLEFT",270,-102)
+banner:SetSize(532,45)
+banner:SetVertexColor(.36,.33,.29)
+local selectedArt=window:CreateTexture(nil,"ARTWORK")
+selectedArt:SetPoint("TOPLEFT",13,-150)
+selectedArt:SetSize(242,79)
+local index=CreateFrame("Frame",nil,window,"BackdropTemplate")
+index:SetPoint("TOPLEFT",2,-101)
+index:SetSize(800,397)
+skin(index,.032,.052,.059)
+index:SetFrameLevel(window:GetFrameLevel()+8)
+index:EnableMouse(true)
+index:EnableMouseWheel(true)
+label(index,"GameFontNormalLarge",15,-12):SetText(L.dungeons)
+local pageLabel=label(index,"GameFontHighlightSmall",640,-16)
+local cards,first={},1
+local function paintCards()
+    local best={}
+    for _,run in pairs(DungeonChromieDB.runs) do
+        if not best[run.key] or run.total<best[run.key] then best[run.key]=run.total end
+    end
+    for i,card in ipairs(cards) do
+        local dungeon=D.catalog[first+i-1]
+        card:SetShown(dungeon~=nil)
+        if dungeon then
+            card.key=dungeon.key
+            locationArt(card.art,card.key)
+            card.caption:SetText(dungeon.name)
+            local record=best[card.key]
+            card.time:SetText(record and (L.record.."  "..D.clock(record)) or "")
+        end
+    end
+    pageLabel:SetText(("%d / %d"):format(math.ceil(first/6),math.ceil(#D.catalog/6)))
+end
+local function turnPage(direction)
+    first=math.max(1,math.min(1+6*math.floor((#D.catalog-1)/6),first+direction*6))
+    paintCards()
+end
+arrow(index,732,-7,"Up",function() turnPage(-1) end)
+arrow(index,760,-7,"Down",function() turnPage(1) end)
+local function pageWheel(_,delta) turnPage(delta>0 and -1 or 1) end
+index:SetScript("OnMouseWheel",pageWheel)
+local mode,detail="catalog",nil
+local function selectMode(m)
+    mode,detail=m,nil
+    D.refresh(true)
+end
+for i=1,6 do
+    local card=CreateFrame("Button",nil,index,"BackdropTemplate")
+    card:SetPoint("TOPLEFT",13+((i-1)%2)*390,-42-math.floor((i-1)/2)*114)
+    card:SetSize(382,106)
+    skin(card,.08,.08,.07)
+    card.art=card:CreateTexture(nil,"ARTWORK")
+    card.art:SetPoint("TOPLEFT",2,-2)
+    card.art:SetPoint("BOTTOMRIGHT",-2,2)
+    rect(card,"OVERLAY",2,-70,378,34,.016,.027,.029,.87)
+    card.caption=label(card,"GameFontNormal",12,-79)
+    card.caption:SetWidth(356)
+    card.caption:SetWordWrap(false)
+    card.time=label(card,"GameFontHighlightSmall",12,-9)
+    card.time:SetShadowOffset(1,-1)
+    card.time:SetShadowColor(0,0,0,1)
+    card:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight","ADD")
+    card:SetScript("OnClick",function(self)
+        D.selected=self.key
+        selectMode("group")
+    end)
+    card:EnableMouseWheel(true)
+    card:SetScript("OnMouseWheel",pageWheel)
+    cards[i]=card
+end
+local right=list(window,280,-154,512,10,30)
+local backToCatalog=button(window,L.dungeons,13,-245,242,function() selectMode("catalog") end)
+local groups=button(window,L.groups,82,-53,113,function() selectMode("catalog") end)
+local individual=button(window,L.individual,199,-53,113,function() selectMode("points") end)
+local share=button(window,L.share,627,-463,157,function()
+    if detail and (IsInGroup() or IsInGuild()) then
+        D.broadcast(detail)
+        D.say(L.sent)
+    else D.say(L.shareHelp) end
+end)
+local wing=button(window,L.wing,282,-463,185,function()
+    D.chooseWing(D.selected)
+end)
+local hint=label(window,"GameFontDisableSmall",20,-470)
+hint:SetText(L.hint)
+hint:SetWidth(232)
+-- Blizzard class-sheet cells, in the same order as the portrait atlas.
+local cells={WARRIOR=0,MAGE=1,ROGUE=2,DRUID=3,HUNTER=4,SHAMAN=5,PRIEST=6,WARLOCK=7,
+    PALADIN=8,DEATHKNIGHT=9,MONK=10,DEMONHUNTER=11}
+local function playerLabel(member)
+    local class=member.class
+    if not class and GetPlayerInfoByGUID and member.guid and member.guid:match("^Player%-") then
+        local ok,_,token=pcall(GetPlayerInfoByGUID,member.guid)
+        if ok then class=token end
+    end
+    local cell=cells[class]
+    if not cell then return member.name end
+    local x,y=(cell%4)*64,math.floor(cell/4)*64
+    local icon=("|TInterface\\GLUES\\CHARACTERCREATE\\UI-CHARACTERCREATE-CLASSES:14:14:0:0:256:256:%d:%d:%d:%d|t"):format(x+2,x+62,y+2,y+62)
+    local color=RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]
+    local name=member.name
+    if color then name=("|cff%02x%02x%02x%s|r"):format(color.r*255,color.g*255,color.b*255,name) end
+    return icon.." "..name
+end
+local function row(text,active,click,value,middle,boss)
+    return {text=text,active=active,click=click,value=value,middle=middle,boss=boss}
+end
+function D.refresh(reset)
+    if not window:IsShown() or not DungeonChromieDB then return end
+    local isGroup=mode=="catalog" or mode=="group"
+    groups:SetBackdropColor(isGroup and .24 or .095,isGroup and .18 or .105,.10)
+    individual:SetBackdropColor(mode=="points" and .24 or .095,mode=="points" and .18 or .105,.10)
+    index:SetShown(mode=="catalog")
+    if mode=="catalog" then paintCards() return end
+    D.selected=D.selected or D.catalog[1].key
+    selectedArt:SetShown(isGroup)
+    backToCatalog:SetShown(isGroup)
+    sideTitle:SetText(isGroup and L.dungeons or L.scoring)
+    scoreHelp:SetShown(not isGroup)
+    banner:SetShown(isGroup)
+    if isGroup then
+        locationArt(selectedArt,D.selected)
+        locationArt(banner,D.selected,.036)
+    end
+    local s=DungeonChromieSession
+    wing:SetShown(isGroup and s and not s.outside and not s.done and not s.key and
+        (s.unknown or D.byKey[D.selected].map==s.map) or false)
+    local rows={}
+    share:SetShown(detail~=nil)
+    if mode=="points" then
+        title:SetText(L.ranking)
+        for i,p in ipairs(D.scores()) do
+            rows[#rows+1]=row(i..".   "..playerLabel(p),i==1,nil,L.scoreValue:format(p.points))
+        end
+    elseif detail then
+        title:SetText(D.byKey[detail.key].name.."   "..D.clock(detail.total))
+        for _,m in ipairs(detail.members) do
+            rows[#rows+1]=row(L.member:format(playerLabel(m),m.race,D.displaySpec(m.spec),m.level))
+        end
+        local boss,fight,elapsed=L.columns:match("^(.-)%s*/%s*(.-)%s*/%s*(.-)$")
+        rows[#rows+1]=row(boss,true,nil,elapsed,fight)
+        for _,b in ipairs(detail.splits) do
+            rows[#rows+1]=row(b.name,false,nil,D.clock(b.at),b.duration and D.clock(b.duration) or "—",b.id or "")
+        end
+    else
+        title:SetText(D.byKey[D.selected].name)
+        for i,r in ipairs(D.board(D.selected)) do
+            local names={}
+            for _,m in ipairs(r.members) do names[#names+1]=playerLabel(m) end
+            rows[#rows+1]=row(("%d.   %s"):format(i,table.concat(names,"   ")),i==1,function()
+                detail=r
+                D.refresh(true)
+            end,D.clock(r.total))
+        end
+    end
+    local empty=#rows==0
+    emptyPlate:SetShown(empty)
+    emptyLabel:SetShown(empty)
+    emptyLabel:ClearAllPoints()
+    emptyLabel:SetPoint("TOPLEFT",288,wing:IsShown() and -436 or -449)
+    gallery:SetVertexColor(empty and 1 or .40,empty and 1 or .43,empty and 1 or .44)
+
+    right(rows,reset)
+end
+window:SetScript("OnShow",function()
+    refreshProfile()
+    refreshModel()
+    D.refresh(true)
+end)
+local function toggle()
+    window:SetShown(not window:IsShown())
+end
+
+local icon=CreateFrame("Button","DungeonChromieMinimapButton",Minimap)
+icon:SetSize(31,31)
+icon:SetFrameStrata("MEDIUM")
+icon:SetFrameLevel(Minimap:GetFrameLevel()+8)
+icon:SetPoint("CENTER",Minimap,"CENTER",Minimap:GetWidth()*.36,Minimap:GetHeight()*.36)
+icon:SetNormalTexture("Interface\\AddOns\\DungeonChromie\\Media\\Icon")
+icon:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square","ADD")
+icon:SetScript("OnClick",toggle)
+icon:SetScript("OnEnter",function(self)
+    GameTooltip:SetOwner(self,"ANCHOR_LEFT")
+    GameTooltip:SetText("DungeonChromie")
+    GameTooltip:AddLine(L.tooltip,1,1,1)
+    GameTooltip:Show()
+end)
+icon:SetScript("OnLeave",function() GameTooltip:Hide() end)
+SLASH_DUNGEONCHROMIE1="/dchromie"
+SlashCmdList.DUNGEONCHROMIE=function(msg)
+    local spec=msg:match("^spec%s+(.+)$")
+    if not spec then toggle() return end
+    if #spec>64 or spec:find("[%c|]") then D.say(L.specLimit) return end
+    local guid=UnitGUID("player")
+    DungeonChromieDB.specs=DungeonChromieDB.specs or {}
+    if spec=="auto" then spec=nil end
+    DungeonChromieDB.specs[guid]=spec
+    D.noteSpec(guid,D.ownSpec())
+    D.requestSpecs()
+    if window:IsShown() then refreshProfile() end
+    D.say(L.specLabel.." · "..D.displaySpec(D.ownSpec()))
+end
+
+local hud=panel("DungeonChromieTimer",285,95)
+hud:SetPoint("TOP",UIParent,"TOP",0,-95)
+local zone=label(hud,"GameFontNormal",12,-9)
+local timer=label(hud,"GameFontHighlightLarge",12,-29)
+local target=label(hud,"GameFontHighlightSmall",12,-54)
+local bossFace=hud:CreateTexture(nil,"ARTWORK")
+bossFace:SetSize(26,26)
+bossFace:SetPoint("TOPLEFT",11,-70)
+local bossName=label(hud,"GameFontHighlight",43,-73)
+bossName:SetWidth(163)
+bossName:SetWordWrap(true)
+local delta=label(hud,"GameFontHighlightSmall",208,-78)
+delta:SetWidth(64)
+delta:SetJustifyH("RIGHT")
+local shownSplit
+C_Timer.NewTicker(.25,function()
+    local r=DungeonChromieSession
+    hud:SetShown(r~=nil and not r.outside)
+    if not r or r.outside then return end
+    zone:SetText(r.key and D.byKey[r.key].name or r.zone)
+    local last=r.splits[#r.splits]
+    local elapsed=r.done and last and last.at or math.max(0,GetServerTime()-r.start)
+    timer:SetText(D.clock(elapsed)..(r.done and "   "..L.finish or ""))
+    if r.target then
+        local diff=r.target.total-elapsed
+        target:SetText(L.record.." "..D.clock(r.target.total).."    ·    "..(diff>=0 and L.left.." " or L.over.." ")..D.clock(diff))
+    else target:SetText(r.key and L.noRecord or L.pickWing) end
+    if last~=shownSplit then
+        shownSplit=last
+        if last then setBossPortrait(bossFace,last.id) end
+        bossName:SetText(last and last.name or "")
+    end
+    bossFace:SetShown(last~=nil)
+    hud:SetHeight(last and 111 or 77)
+    delta:SetText(last and r.delta and ((r.delta<=0 and "−" or "+")..D.clock(r.delta)) or "")
+end)
