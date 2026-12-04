@@ -1,5 +1,5 @@
 local _, D = ...
-local prefix="DungeonCromi1"
+local prefix="DChromieEntry1"
 local comm=C_ChatInfo
 local pending,queue={},{}
 local serial=0
@@ -35,10 +35,12 @@ function D.requestSpecs()
     send(partyChannel(),"Q")
     D.shareSpec()
 end
-function D.requestRecord(key,record,route)
+function D.requestRecord(key,record,route,signature)
     local limit=record and record.total or 0
-    send(partyChannel(),"R",key,limit,route)
-    if IsInGuild() then send("GUILD","R",key,limit,route) end
+    local op=signature and "R2" or "R"
+    local filter=signature or route
+    send(partyChannel(),op,key,limit,filter)
+    if IsInGuild() then send("GUILD",op,key,limit,filter) end
 end
 local function transmit(r,ch,target)
     if not ch then return end
@@ -74,7 +76,7 @@ local function beginExchange(sender)
     for _,peer in pairs(peers) do if peer.expires>GetTime() then count=count+1 end end
     if count>=8 or #queue>180 then return false end
     local ids={}
-    for id in pairs(DungeonChromieDB.runs) do ids[#ids+1]=id end
+    for id in pairs(DungeonChromieDB.entryRuns) do ids[#ids+1]=id end
     table.sort(ids)
     peers[sender]={ids=ids,index=1,wanted={},expires=GetTime()+120}
     return true
@@ -102,7 +104,7 @@ local function syncMessage(op,ch,sender,t,a,b)
     p.expires=GetTime()+120
     if op=="OFFER" then
         for _,id in ipairs({t,a}) do
-            if word(id,100) and id~="-" and not DungeonChromieDB.runs[id] and not p.wanted[id] then
+            if word(id,100) and id~="-" and not DungeonChromieDB.entryRuns[id] and not p.wanted[id] then
                 p.wanted[id]=true
                 whisper(sender,"GET",id)
             end
@@ -110,7 +112,7 @@ local function syncMessage(op,ch,sender,t,a,b)
         if b=="MORE" then whisper(sender,"NEXT") end
     elseif op=="NEXT" then offer(sender)
     elseif op=="GET" then
-        local r=t and DungeonChromieDB.runs[t]
+        local r=t and DungeonChromieDB.entryRuns[t]
         if r and #queue<220 then transmit(r,ch,sender) end
     else return false end
     return true
@@ -135,8 +137,9 @@ local function receive(msg,ch,sender)
     if not sender or #msg>250 or (ch~="WHISPER" and ch~="GUILD" and ch~=partyChannel()) then return end
     local op,t,a,b,c,d,e,class=strsplit("\t",msg)
     if syncMessage(op,ch,sender,t,a,b) then return end
-    if op=="R" and ch~="WHISPER" and D.byKey[t] and integer(a,0,604800) then
-        local best=D.board(t,t=="brd" and b=="full" and "full" or nil)[1]
+    if (op=="R" or op=="R2") and ch~="WHISPER" and D.byKey[t] and integer(a,0,604800) then
+        if op=="R2" and (not b or not b:match("^[en%d,]+$")) then return end
+        local best=D.board(t,t=="brd" and b=="full" and "full" or nil,op=="R2" and b or nil)[1]
         if best and (tonumber(a)==0 or best.total<tonumber(a)) then transmit(best,ch) end
         return
     end
@@ -157,7 +160,7 @@ local function receive(msg,ch,sender)
             wanted[a]=nil
         end
         if not word(a,100) or not D.byKey[b] or not integer(c,1,604800)
-            or not integer(d,2,5) or not integer(e,1,100) or DungeonChromieDB.runs[a] then return end
+            or not integer(d,2,5) or not integer(e,1,100) or DungeonChromieDB.entryRuns[a] then return end
         pending[key]={token=t,expires=GetTime()+120,n=tonumber(d),s=tonumber(e),
             run={id=a,key=b,total=tonumber(c),members={},splits={}}}
         return

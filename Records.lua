@@ -32,10 +32,35 @@ function D.isFullBRD(run)
     end
     return count==19
 end
-function D.boardFrom(runs,key,route)
+-- Compare recorded encounters across locales, independent of kill order.
+local function routeSignature(run)
+    local ids,seen,spirits={},{},{}
+    for _,split in ipairs(run.splits or {}) do
+        local id=split.id
+        if type(id)~="string" or not id:match("^[en]%d+$") then return end
+        if run.key=="brd" and seven[id] then
+            spirits[id]=true
+        else
+            seen[D.encounterAlias[id] or id]=true
+        end
+    end
+    local count=0
+    for _ in pairs(spirits) do count=count+1 end
+    if count==7 then seen.e243=true end
+    if not seen.e243 then
+        for id in pairs(spirits) do seen[id]=true end
+    end
+    for id in pairs(seen) do ids[#ids+1]=id end
+    if #ids==0 then return end
+    table.sort(ids)
+    return table.concat(ids,",")
+end
+D.routeSignature=routeSignature
+function D.boardFrom(runs,key,route,signature)
     local list = {}
     for _, r in pairs(runs) do
-        if r.key == key and (route~="full" or D.isFullBRD(r)) then list[#list+1] = r end
+        if r.key == key and (route~="full" or D.isFullBRD(r)) and
+            (not signature or routeSignature(r)==signature) then list[#list+1] = r end
     end
     table.sort(list, function(a,b)
         if a.total == b.total then return a.id < b.id end
@@ -43,8 +68,8 @@ function D.boardFrom(runs,key,route)
     end)
     return list
 end
-function D.board(key,route)
-    return D.boardFrom(DungeonChromieDB.runs,key,route)
+function D.board(key,route,signature)
+    return D.boardFrom(DungeonChromieDB.entryRuns,key,route,signature)
 end
 -- Fixed scoring targets in minutes. Sources and provisional values are listed in README.md.
 local referenceMinutes={
@@ -88,21 +113,22 @@ function D.scoresFrom(runs)
     return list
 end
 function D.scores()
-    return D.scoresFrom(DungeonChromieDB.runs)
+    return D.scoresFrom(DungeonChromieDB.entryRuns)
 end
 function D.save(r)
-    if DungeonChromieDB.runs[r.id] then return end
+    if DungeonChromieDB.entryRuns[r.id] then return end
     -- Clients can observe the same kill on either side of a server-second boundary.
     local reporter,key,stamp=r.id:match("^([^:]+):([^:]+):(%d+)$")
     if reporter and key==r.key then
         for offset=-2,2 do
-            if DungeonChromieDB.runs[reporter..":"..key..":"..(tonumber(stamp)+offset)] then return end
+            if DungeonChromieDB.entryRuns[reporter..":"..key..":"..(tonumber(stamp)+offset)] then return end
         end
     end
-    DungeonChromieDB.runs[r.id] = r
+    DungeonChromieDB.entryRuns[r.id] = r
     local live=DungeonChromieSession
     if live and not live.done and live.key==r.key and
-        (live.route~="full" or D.isFullBRD(r)) and (not live.target or r.total<live.target.total) then
+        (live.route~="full" or D.isFullBRD(r)) and
+        (not live.signature or routeSignature(r)==live.signature) and (not live.target or r.total<live.target.total) then
         live.target=r
         live.delta=nil
     end

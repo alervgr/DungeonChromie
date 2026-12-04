@@ -2,6 +2,10 @@ local _, D = ...
 local locale = GetLocale()
 D.locale = ({esMX="esES", enGB="enUS"})[locale] or locale
 D.L = {
+    practice = "Practice (unverified entry)",
+    differentRoute = "Different bosses defeated",
+    sameBosses = "Same bosses",
+    allRoutes = "All routes",
     emperorRoute = "BRD · Emperor run",
     fullBRD = "BRD · Full clear",
     raceRoute = "Race this route",

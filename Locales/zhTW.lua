@@ -1,6 +1,10 @@
 local _, D = ...
 if D.locale ~= "zhTW" then return end
 local L = D.L
+L.practice = "練習（入場未驗證）"
+L.differentRoute = "擊敗的首領不同"
+L.sameBosses = "相同首領"
+L.allRoutes = "所有路線"
 L.emperorRoute = "BRD · 大帝"
 L.fullBRD = "BRD · 全首領"
 L.raceRoute = "挑戰此路線"

@@ -1,6 +1,10 @@
 local _, D = ...
 if D.locale ~= "deDE" then return end
 local L = D.L
+L.practice = "Übung (Eintritt ungeprüft)"
+L.differentRoute = "Andere Bosse besiegt"
+L.sameBosses = "Gleiche Bosse"
+L.allRoutes = "Alle Routen"
 L.emperorRoute = "BRD · Zum Imperator"
 L.fullBRD = "BRD · Alle Bosse"
 L.raceRoute = "Diese Route laufen"

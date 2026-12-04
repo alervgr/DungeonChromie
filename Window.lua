@@ -263,7 +263,7 @@ local pageLabel=label(index,"GameFontHighlightSmall",640,-16)
 local cards,first={},1
 local function paintCards()
     local best={}
-    for _,run in pairs(DungeonChromieDB.runs) do
+    for _,run in pairs(DungeonChromieDB.entryRuns) do
         if not best[run.key] or run.total<best[run.key] then best[run.key]=run.total end
     end
     for i,card in ipairs(cards) do
@@ -288,9 +288,9 @@ arrow(index,760,-7,"Down",function() turnPage(1) end)
 local function pageWheel(_,delta) turnPage(delta>0 and -1 or 1) end
 index:SetScript("OnMouseWheel",pageWheel)
 local mode,detail="catalog",nil
-local brdRoute
+local brdRoute,signature
 local function selectMode(m)
-    mode,detail=m,nil
+    mode,detail,signature=m,nil,nil
     D.refresh(true)
 end
 for i=1,6 do
@@ -330,7 +330,16 @@ local full=button(window,L.fullBRD,13,-346,242,function()
     brdRoute="full"
     selectMode("group")
 end)
-local race=button(window,L.raceRoute,13,-381,242,function() D.raceBRD(brdRoute) end)
+local race=button(window,L.raceRoute,13,-381,242,function() D.raceRoute(D.selected,brdRoute,signature) end)
+local compare=button(window,L.sameBosses,13,-414,242,function()
+    if signature then
+        signature=nil
+    elseif detail then
+        signature=D.routeSignature(detail)
+    end
+    detail=nil
+    D.refresh(true)
+end)
 local groups=button(window,L.groups,82,-53,113,function() selectMode("catalog") end)
 local individual=button(window,L.individual,199,-53,113,function() selectMode("points") end)
 local share=button(window,L.share,627,-463,157,function()
@@ -372,6 +381,7 @@ function D.refresh(reset)
     groups:SetBackdropColor(isGroup and .24 or .095,isGroup and .18 or .105,.10)
     individual:SetBackdropColor(mode=="points" and .24 or .095,mode=="points" and .18 or .105,.10)
     index:SetShown(mode=="catalog")
+    compare:Hide()
     if mode=="catalog" then paintCards() return end
     D.selected=D.selected or D.catalog[1].key
     selectedArt:SetShown(isGroup)
@@ -384,7 +394,8 @@ function D.refresh(reset)
     emperor:SetShown(brd)
     full:SetShown(brd)
     local live=DungeonChromieSession
-    race:SetShown(brd and live and live.key=="brd" and not live.done and not live.outside and live.route~=route or false)
+    race:SetShown(isGroup and live and live.key==D.selected and not live.done and not live.outside and
+        (live.route~=route or live.signature~=signature) or false)
     if isGroup then scoringTarget:SetText(L.scoreTarget.."  "..D.clock(D.scoreTarget(D.selected,route))) end
     banner:SetShown(isGroup)
     if isGroup then
@@ -396,6 +407,8 @@ function D.refresh(reset)
         (s.unknown or D.byKey[D.selected].map==s.map) or false)
     local rows={}
     share:SetShown(detail~=nil)
+    compare:SetShown(signature~=nil or (detail and D.routeSignature(detail)~=nil) or false)
+    compare.caption:SetText(signature and L.allRoutes or L.sameBosses)
     if mode=="points" then
         title:SetText(L.ranking)
         for i,p in ipairs(D.scores()) do
@@ -412,8 +425,8 @@ function D.refresh(reset)
             rows[#rows+1]=row(b.name,false,nil,D.clock(b.at),b.duration and D.clock(b.duration) or "—",b.id or "")
         end
     else
-        title:SetText(brd and (route=="full" and L.fullBRD or L.emperorRoute) or D.byKey[D.selected].name)
-        for i,r in ipairs(D.board(D.selected,route)) do
+        title:SetText(signature and L.sameBosses or brd and (route=="full" and L.fullBRD or L.emperorRoute) or D.byKey[D.selected].name)
+        for i,r in ipairs(D.board(D.selected,route,signature)) do
             local names={}
             for _,m in ipairs(r.members) do names[#names+1]=playerLabel(m) end
             rows[#rows+1]=row(("%d.   %s"):format(i,table.concat(names,"   ")),i==1,function()
@@ -496,10 +509,11 @@ end)
 local shownSplit
 C_Timer.NewTicker(.25,function()
     local r=DungeonChromieSession
-    hud:SetShown(r~=nil and not r.outside and (r.start~=nil or not r.hidePrompt))
+    hud:SetShown(r~=nil and not r.outside and (r.start~=nil or (not r.done and not r.hidePrompt)))
     if not r or r.outside then return end
     zone:SetText(r.key=="brd" and (r.route=="full" and L.fullBRD or L.emperorRoute) or (r.key and D.byKey[r.key].name or r.zone))
     local pending=r.start==nil
+    start.caption:SetText(r.fresh and L.startRun or L.practice)
     start:SetShown(pending)
     dismiss:SetShown(pending)
     timer:SetShown(not pending)
@@ -514,7 +528,9 @@ C_Timer.NewTicker(.25,function()
     local last=r.splits[#r.splits]
     local elapsed=r.done and last and last.at or math.max(0,GetServerTime()-r.start)
     timer:SetText(D.clock(elapsed)..(r.done and "   "..L.finish or ""))
-    if r.target then
+    if r.differentRoute then
+        target:SetText(L.differentRoute)
+    elseif r.target then
         local diff=r.target.total-elapsed
         target:SetText(L.record.." "..D.clock(r.target.total).."    ·    "..(diff>=0 and L.left.." " or L.over.." ")..D.clock(diff))
     else target:SetText(r.key and L.noRecord or L.pickWing) end
@@ -525,5 +541,5 @@ C_Timer.NewTicker(.25,function()
     end
     bossFace:SetShown(last~=nil)
     hud:SetHeight(last and 111 or 77)
-    delta:SetText(last and r.delta and ((r.delta<=0 and "−" or "+")..D.clock(r.delta)) or "")
+    delta:SetText(not r.differentRoute and last and r.delta and ((r.delta<=0 and "−" or "+")..D.clock(r.delta)) or "")
 end)

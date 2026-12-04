@@ -5,7 +5,7 @@ local function newClient(name)
     clients[name]=c
     local env=setmetatable({},{__index=_G})
     local D={byKey={scholo=true}}
-    env.DungeonChromieDB={runs={}}
+    env.DungeonChromieDB={entryRuns={}}
     c.D,c.env=D,env
     env.LE_PARTY_CATEGORY_INSTANCE=2
     env.IsInGroup=function(category) return not category and c.party==true end
@@ -29,7 +29,7 @@ local function newClient(name)
         return unpack(fields)
     end
     env.C_ChatInfo={RegisterAddonMessagePrefix=function() end,SendAddonMessage=function(prefix,msg,ch,target)
-        assert(prefix=="DungeonCromi1","wire prefix must remain compatible with DungeonCromi")
+        assert(prefix=="DChromieEntry1","entry-timed records use their own wire protocol")
         if msg:match("^H\t") then c.sentRuns=c.sentRuns+1 end
         for other,peer in pairs(clients) do
             if (ch=="WHISPER" and target==other) or (ch=="GUILD" and c.guild and peer.guild)
@@ -38,7 +38,7 @@ local function newClient(name)
             end
         end
     end}
-    for _,file in ipairs({"Records","Sharing"}) do
+    for _,file in ipairs({"BossPortraits","Records","Sharing"}) do
         setfenv(assert(loadfile(file..".lua")),env)("DungeonChromie",D)
     end
     return c
@@ -84,3 +84,12 @@ a.fire("PLAYER_TARGET_CHANGED")
 drain()
 assert(a.sentRuns==5 and b.sentRuns==5)
 print("OK: proximity -> party -> guild, paginated history, forwarding and deduplication")
+
+local routeRun={id="Player-Ana:scholo:13000",key="scholo",total=120,
+    members=c.D.board("scholo")[1].members,
+    splits={{id="n10503",name="Jandice",at=60},{id="n1853",name="Gandling",at=120}}}
+c.D.save(routeRun)
+d.D.requestRecord("scholo",nil,nil,"e2801,e2804")
+drain()
+assert(d.env.DungeonChromieDB.entryRuns[routeRun.id])
+print("OK: guild supplies the fastest matching route even when another route is faster")

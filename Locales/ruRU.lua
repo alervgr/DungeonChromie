@@ -1,6 +1,10 @@
 local _, D = ...
 if D.locale ~= "ruRU" then return end
 local L = D.L
+L.practice = "Тренировка (вход не проверен)"
+L.differentRoute = "Побеждены другие боссы"
+L.sameBosses = "Те же боссы"
+L.allRoutes = "Все маршруты"
 L.emperorRoute = "BRD · Император"
 L.fullBRD = "BRD · Все боссы"
 L.raceRoute = "Выбрать маршрут"

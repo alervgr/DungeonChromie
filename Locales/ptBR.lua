@@ -1,6 +1,10 @@
 local _, D = ...
 if D.locale ~= "ptBR" then return end
 local L = D.L
+L.practice = "Treino (entrada não verificada)"
+L.differentRoute = "Chefes derrotados diferentes"
+L.sameBosses = "Mesmos chefes"
+L.allRoutes = "Todas as rotas"
 L.emperorRoute = "BRD · Imperador"
 L.fullBRD = "BRD · Todos os chefes"
 L.raceRoute = "Correr esta rota"

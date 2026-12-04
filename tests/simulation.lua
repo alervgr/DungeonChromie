@@ -16,6 +16,9 @@ env.guildName="Guardianes"
 RAID_CLASS_COLORS={WARLOCK={r=.53,g=.53,b=.93}}
 function UnitLevel() return 55 end
 function UnitRace() return "Gnomo" end
+function GetNumSubgroupMembers() return env.group>0 and 1 or 0 end
+function CheckInteractDistance() return not env.far end
+function GetInstanceLockTimeRemaining() return 0,false,env.bossCount or 5,env.defeated or 0 end
 function IsInRaid() return false end
 function IsInGuild() return env.guild end
 function IsInGroup(category) return not category and env.group>0 end
@@ -81,6 +84,7 @@ for _,d in ipairs(D.catalog) do assert(d.map and D.hasFinalEvent[d.key],d.key) e
 event("ADDON_LOADED","DungeonChromie")
 event("PLAYER_LOGIN")
 local function enter()
+    if env.kind=="none" then tickers[1]() end
     env.kind="party"
     event("PLAYER_ENTERING_WORLD")
 end
@@ -100,6 +104,7 @@ local function hudField(value,field)
     end
 end
 env.clock=900
+leave()
 enter()
 tickers[.25]()
 local startButton
@@ -110,11 +115,11 @@ assert(startButton and startButton:IsShown())
 kill(2801,"Gandling",30)
 event("GROUP_ROSTER_UPDATE")
 enter()
-assert(not DungeonChromieSession.start and #DungeonChromieSession.splits==0 and #D.board("scholo")==0)
+assert(not DungeonChromieSession.start and DungeonChromieSession.done and #D.board("scholo")==0)
 leave()
-assert(not DungeonChromieSession)
-enter()
+assert(DungeonChromieSession.outside)
 env.clock=1000
+enter()
 startButton:OnClick()
 env.clock=1001
 startButton:OnClick()
@@ -284,15 +289,15 @@ UnitClass,GetSpecializationInfo=originalClass,originalSpec
 
 -- Replay transmitted packets on an empty receiver and then replay duplicates.
 for i=1,200 do tickers[.18]() end
-DungeonChromieDB.runs={}
+DungeonChromieDB.entryRuns={}
 for pass=1,2 do
     for _,v in ipairs(messages) do event("CHAT_MSG_ADDON",v[1],v[2],v[3],"Observador") end
 end
 assert(#D.board("scholo",true)==2 and D.board("scholo",true)[1].total==80)
 assert(#D.board("scholo")[1].members==2 and #D.board("scholo")[1].splits==2)
-event("CHAT_MSG_ADDON","DungeonCromi1","H\t1\tbad\tscholo\t1\t2\t1","GUILD","Otro")
-event("CHAT_MSG_ADDON","DungeonCromi1","E\t1","GUILD","Otro")
-assert(not DungeonChromieDB.runs.bad)
+event("CHAT_MSG_ADDON","DChromieEntry1","H\t1\tbad\tscholo\t1\t2\t1","GUILD","Otro")
+event("CHAT_MSG_ADDON","DChromieEntry1","E\t1","GUILD","Otro")
+assert(not DungeonChromieDB.entryRuns.bad)
 -- Both shared-map wings and a Forever-only instance close on their final encounter.
 leave()
 env.map,env.name=189,"Scarlet Monastery"
@@ -312,7 +317,7 @@ assert(#D.board("than",true)==1)
 print("OK: catalog, tracking, wipes, reload, re-entry, group changes, target, points, UI, sharing and wings")
 
 -- Prove the same rule for every dungeon, including each wing on a shared map.
-DungeonChromieDB.runs={}
+DungeonChromieDB.entryRuns={}
 for _,d in ipairs(D.catalog) do
     local final
     for id,key in pairs(D.finalEncounter) do if key==d.key then final=id break end end
@@ -357,3 +362,86 @@ for npc=9035,9040 do complete.splits[#complete.splits+1]={id="n"..npc} end
 assert(D.isFullBRD(complete))
 complete.splits[1].id="n8923" -- a rare cannot replace Gerstahn
 assert(not D.isFullBRD(complete))
+
+-- Same model, different guards. NPC and encounter aliases still match across clients.
+local function guards(...)
+    local run={key="dmn",splits={}}
+    for _,id in ipairs({...}) do run.splits[#run.splits+1]={id=id} end
+    return D.routeSignature(run)
+end
+assert(guards("e364","e368")==guards("n11501","n14321","e364"))
+assert(guards("e364","e368")~=guards("e362","e368"))
+assert(not guards() and not guards("legacy"))
+leave()
+env.map,env.name=D.byKey.scholo.map,"Scholomance"
+enter()
+local function attempt(id,total,ids)
+    local splits={}
+    for _,boss in ipairs(ids) do splits[#splits+1]={id=boss,name=boss,at=total} end
+    return {key="scholo",id=id,total=total,splits=splits,members={member}}
+end
+local withJandice=attempt("with-jandice",180,{"n10503","n1853"})
+local filter=D.routeSignature(withJandice)
+D.save(withJandice)
+D.raceRoute("scholo",nil,filter)
+startButton:OnClick()
+assert(DungeonChromieSession.target==withJandice)
+D.save(attempt("skip",65,{"e2801"}))
+assert(DungeonChromieSession.target==withJandice)
+local quicker=attempt("equivalent",150,{"e452","e463"})
+D.save(quicker)
+enter()
+assert(DungeonChromieSession.target==quicker)
+kill(2801,"Gandling",50)
+assert(DungeonChromieSession.differentRoute)
+assert(#D.board("scholo",nil,filter)==2)
+assert(D.board("scholo",nil,filter)[1]==quicker)
+print("OK: equivalent boss sets, live record updates and a different finish route")
+
+-- A late click keeps every minute and every split. Loading inside without a
+-- recorded visit, joining party members already inside, and used IDs are practice.
+local function nextVisit()
+    leave()
+    env.clock=env.clock+120
+    enter()
+end
+nextVisit()
+local entry=DungeonChromieSession.enteredAt
+kill(2804,"Jandice",40)
+env.clock=entry+1440
+event("PLAYER_ENTERING_WORLD",false,true)
+D.startRun()
+assert(DungeonChromieSession.start==entry and DungeonChromieSession.splits[1].at==40)
+kill(2801,"Gandling",60)
+local saved=false
+for _,r in ipairs(D.board("scholo")) do if r.total==1500 and #r.splits==2 then saved=true end end
+assert(saved)
+local ranked=#D.board("scholo")
+local function practice()
+    assert(not DungeonChromieSession.fresh)
+    D.startRun()
+    kill(2801,"Gandling",40)
+    assert(#D.board("scholo")==ranked)
+end
+env.defeated=1
+nextVisit()
+practice()
+env.defeated=0
+env.far=true
+nextVisit()
+practice()
+env.far=false
+DungeonChromieSession=nil
+event("PLAYER_ENTERING_WORLD",false,true)
+practice()
+env.bossCount=0
+nextVisit()
+practice()
+leave()
+INSTANCE_RESET_SUCCESS="%s reset"
+event("CHAT_MSG_SYSTEM","Scholomance reset")
+enter()
+assert(DungeonChromieSession.fresh)
+DungeonChromieDB.runs={legacy={key="scholo",total=1}}
+assert(#D.board("scholo")==ranked)
+print("OK: entry-based time, pending splits, reload, late join, missing progress, named reset, legacy isolation")

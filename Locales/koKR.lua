@@ -1,6 +1,10 @@
 local _, D = ...
 if D.locale ~= "koKR" then return end
 local L = D.L
+L.practice = "연습 (입장 미확인)"
+L.differentRoute = "처치한 우두머리가 다릅니다"
+L.sameBosses = "같은 우두머리"
+L.allRoutes = "모든 경로"
 L.emperorRoute = "BRD · 제왕"
 L.fullBRD = "BRD · 모든 우두머리"
 L.raceRoute = "이 경로에 도전"

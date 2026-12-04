@@ -1,6 +1,10 @@
 local _, D = ...
 if D.locale ~= "esES" then return end
 local L = D.L
+L.practice = "Práctica (entrada sin verificar)"
+L.differentRoute = "Has derrotado a otros jefes"
+L.sameBosses = "Mismos jefes"
+L.allRoutes = "Todas las rutas"
 L.emperorRoute = "BRD · Al Emperador"
 L.fullBRD = "BRD · Completo"
 L.raceRoute = "Correr esta ruta"

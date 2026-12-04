@@ -1,5 +1,13 @@
 # DungeonChromie
 
+## 1.2.0-beta1
+
+- Ranked time starts on dungeon entry. Clicking **Start** confirms participation and includes earlier time and boss splits. Reloading retains the original start.
+- Gather together outside the portal before entering. A late join or an entry without fresh-instance evidence is practice only. The addon checks boss progress or a recent named instance reset when progress is unavailable.
+- Entry-timed leaderboards and individual points use a separate record pool. Pre-1.2 times stay archived on your account.
+
+- Open a group run and select **Same bosses** to compare times across groups that defeated the same recorded encounters in any order. Select **Race this route** inside the dungeon to chase the fastest matching group.
+
 ## 1.1.0-beta1
 
 - Click **Start** inside a dungeon when your party is ready. The timer and boss splits begin at that moment. You can dismiss the prompt for a casual visit and bring it back from the minimap.
