@@ -2,7 +2,6 @@ local _, D = ...
 if D.locale ~= "ptBR" then return end
 local L = D.L
 L.waitParty = "Aguardando grupo %d/%d"
-L.waitLeader = "Aguardando o líder"
 L.practice = "Treino (entrada não verificada)"
 L.differentRoute = "Chefes derrotados diferentes"
 L.sameBosses = "Mesmos chefes"

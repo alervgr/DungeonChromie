@@ -524,13 +524,11 @@ C_Timer.NewTicker(.25,function()
     local pending=r.start==nil
     if pending then
         local present,total=D.partyPresent()
-        local leader=total==1 or UnitIsGroupLeader("player")
         local ready=present==total
         local caption=r.fresh and not r.earlyFight and D.atEntrance(r) and L.startRun or L.practice
-        if not ready then caption=L.waitParty:format(present,total)
-        elseif not leader then caption=L.waitLeader end
+        if not ready then caption=L.waitParty:format(present,total) end
         start.caption:SetText(caption)
-        start:SetEnabled(ready and leader)
+        start:SetEnabled(ready)
     end
     start:SetShown(pending)
     dismiss:SetShown(pending)

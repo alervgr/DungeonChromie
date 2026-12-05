@@ -3,7 +3,6 @@ local locale = GetLocale()
 D.locale = ({esMX="esES", enGB="enUS"})[locale] or locale
 D.L = {
     waitParty = "Waiting for party %d/%d",
-    waitLeader = "Waiting for leader",
     practice = "Practice (unverified entry)",
     differentRoute = "Different bosses defeated",
     sameBosses = "Same bosses",

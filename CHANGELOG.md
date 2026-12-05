@@ -1,5 +1,9 @@
 # DungeonChromie
 
+## 1.3.1-beta1
+
+- Any party member can start the shared timer. Simultaneous clicks use one start time, and every member of a ranked party earns individual credit.
+
 ## 1.3.0-beta1
 
 - Individual scores now update as local and shared records arrive. Once five distinct parties have cleared the same recorded encounters, the median of their best times replaces the preset scoring target for that route.

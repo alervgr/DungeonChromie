@@ -197,7 +197,8 @@ end
 local function begin(r,stamp,ranked)
     r.start=stamp
     r.members=members()
-    r.fresh=ranked and r.fresh and not r.earlyFight and #r.splits==0
+    r.startEligible=r.fresh and not r.earlyFight and #r.splits==0
+    r.fresh=ranked and r.startEligible
     r.splits={}
     if not r.fresh then D.say(L.practice) end
     if r.key then
@@ -214,7 +215,7 @@ function D.startRun()
     local name,kind,_,_,_,_,_,map=GetInstanceInfo()
     if kind~="party" or IsInRaid() or name~=r.zone or map~=r.map then return end
     local present,total=D.partyPresent()
-    if present~=total or (total>1 and not UnitIsGroupLeader("player")) then return end
+    if present~=total then return end
     local ranked=r.fresh and not r.earlyFight and D.atEntrance(r)
     local stamp=now()
     begin(r,stamp,ranked)
@@ -223,8 +224,21 @@ end
 
 function D.receivePartyStart(map,stamp,ranked)
     local r=DungeonChromieSession
-    if not r or r.start or r.done or r.outside or map~=r.map or not stamp or
+    if not r or r.done or r.outside or map~=r.map or not stamp or stamp~=math.floor(stamp) or
         stamp<r.enteredAt or stamp>now()+1 or now()-stamp>10 then return end
+    if r.start then
+        -- Crossed clicks converge on the first server second. Never reset a running clock.
+        if stamp<r.start and r.startEligible~=nil then
+            local offset=r.start-stamp
+            r.start=stamp
+            for _,split in ipairs(r.splits) do split.at=split.at+offset end
+            if r.delta then r.delta=r.delta+offset end
+            r.fresh=r.startEligible and ranked
+        elseif stamp==r.start and not ranked then
+            r.fresh=false
+        end
+        return
+    end
     local present,total=D.partyPresent()
     if present==total then begin(r,stamp,ranked) end
 end

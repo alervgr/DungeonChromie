@@ -471,17 +471,32 @@ local found=false
 for _,r in ipairs(D.board("scholo")) do if #r.members==5 and r.total==70 then found=true end end
 assert(found)
 
--- A non-leader waits for the party leader's message and uses the transmitted timestamp.
+-- A non-leader starts once. A crossed, earlier signal can only extend elapsed time.
 nextVisit()
 env.leader="party1"
-D.startRun()
-assert(not DungeonChromieSession.start)
 env.clock=env.clock+8
-local msg="GO\t289\t"..(env.clock-2).."\t1"
-event("CHAT_MSG_ADDON","DChromieParty1",msg,"PARTY","party2-Realm")
-assert(not DungeonChromieSession.start)
-event("CHAT_MSG_ADDON","DChromieParty1",msg,"PARTY","party1-Realm")
-assert(DungeonChromieSession.start==env.clock-2)
+local clicked=env.clock
+D.startRun()
+assert(DungeonChromieSession.start==clicked)
+local roster=DungeonChromieSession.members
+env.clock=env.clock+1
+D.startRun()
+local function signal(sender,stamp)
+    event("CHAT_MSG_ADDON","DChromieParty1","GO\t289\t"..stamp.."\t1","PARTY",sender)
+end
+signal("outsider-Realm",clicked-2)
+assert(DungeonChromieSession.start==clicked)
+signal("party2-Realm",clicked-1)
+signal("party1-Realm",clicked+1)
+assert(DungeonChromieSession.start==clicked-1 and DungeonChromieSession.members==roster)
+DungeonChromieDB.partyRuns={}
+kill(2801,"Gandling",10)
+local points=D.scores()
+assert(#D.board("scholo")==1 and #points==5)
+for _,player in ipairs(points) do assert(player.points==D.runPoints("scholo",12)) end
+nextVisit()
+signal("party2-Realm",env.clock)
+assert(DungeonChromieSession.start==env.clock)
 kill(2801,"Gandling",10)
 env.leader=nil
 nextVisit()

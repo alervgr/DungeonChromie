@@ -4,7 +4,7 @@ Track dungeon runs in **World of Warcraft: Forever** and race the fastest group 
 
 ## Running a dungeon
 
-Gather just inside the entrance. The panel shows how many party members are nearby, so you can prepare or step outside to summon while the timer waits. Once everyone is together, the party leader clicks **Start** to synchronize the group's timers. Ranked runs require a verified fresh instance, a start before combat, and the same party from start to finish.
+Gather just inside the entrance. The panel shows how many party members are nearby, so you can prepare or step outside to summon while the timer waits. Once everyone is together, any party member can click **Start** once for the group. A ranked clear credits every member. Ranked runs require a verified fresh instance, a start before combat, and the same party from start to finish.
 
 As each boss falls, the timer shows its portrait, your elapsed time, and how far ahead of or behind the record you are when a matching split is available. The clock stops at the final boss and includes travel, wipes, and optional encounters.
 

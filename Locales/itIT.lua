@@ -2,7 +2,6 @@ local _, D = ...
 if D.locale ~= "itIT" then return end
 local L = D.L
 L.waitParty = "In attesa del gruppo %d/%d"
-L.waitLeader = "In attesa del capogruppo"
 L.practice = "Pratica (ingresso non verificato)"
 L.differentRoute = "Boss sconfitti diversi"
 L.sameBosses = "Stessi boss"

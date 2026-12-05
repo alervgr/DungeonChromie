@@ -150,12 +150,11 @@ local function receive(msg,ch,sender)
     if op=="GO" and ch==partyChannel() then
         for i=1,GetNumSubgroupMembers() do
             local unit="party"..i
-            if UnitIsGroupLeader(unit) then
-                local name,realm=UnitFullName(unit)
-                if not realm or realm=="" then realm=GetNormalizedRealmName and GetNormalizedRealmName() end
-                if name and (sender==name or (realm and sender==name.."-"..realm)) then
-                    D.receivePartyStart(tonumber(t),tonumber(a),b=="1")
-                end
+            local name,realm=UnitFullName(unit)
+            if not realm or realm=="" then realm=GetNormalizedRealmName and GetNormalizedRealmName() end
+            if name and (sender==name or (realm and sender==name.."-"..realm)) then
+                D.receivePartyStart(tonumber(t),tonumber(a),b=="1")
+                return
             end
         end
         return

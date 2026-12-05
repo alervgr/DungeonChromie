@@ -2,7 +2,6 @@ local _, D = ...
 if D.locale ~= "koKR" then return end
 local L = D.L
 L.waitParty = "파티 대기 중 %d/%d"
-L.waitLeader = "파티장 대기 중"
 L.practice = "연습 (입장 미확인)"
 L.differentRoute = "처치한 우두머리가 다릅니다"
 L.sameBosses = "같은 우두머리"
