@@ -35,6 +35,8 @@ function strsplit(sep,input)
 end
 local noop=function() end
 local widget={}
+function widget:SetChecked(value) self.checked=value end
+function widget:GetChecked() return self.checked end
 function widget:SetScript(k,v) self[k]=v end
 function widget:RegisterEvent(k) self.events[k]=true end
 function widget:SetShown(v)
@@ -63,7 +65,9 @@ Minimap=CreateFrame()
 UIParent=CreateFrame()
 UISpecialFrames={}
 SlashCmdList={}
-C_Timer={NewTicker=function(interval,cb) tickers[interval]=cb end}
+local after,chat={},{}
+function SendChatMessage(msg,ch) chat[#chat+1]={msg,ch} end
+C_Timer={After=function(_,cb) after[#after+1]=cb end,NewTicker=function(interval,cb) tickers[interval]=cb end}
 C_ChatInfo={RegisterAddonMessagePrefix=noop,SendAddonMessage=function(p,msg,ch)
     messages[#messages+1]={p,msg,ch}
 end}
@@ -464,9 +468,20 @@ env.away=nil
 env.clock=env.clock+300
 D.startRun()
 local stamp=env.clock
+local before=#chat
+for _,cb in ipairs(after) do cb() end
+after={}
+assert(#chat==before+1 and chat[#chat][2]=="PARTY")
+assert(chat[#chat][1]=="[DungeonChromie] "..D.L.partyStarted:format(D.byKey.scholo.name))
 assert(DungeonChromieSession.start==stamp and DungeonChromieSession.fresh)
-kill(2801,"Gandling",70)
-assert(DungeonChromieSession.splits[1].at==70)
+event("ENCOUNTER_END",2804,"Jandice",1,5,0)
+assert(#chat==before+1)
+kill(2804,"Jandice",20)
+assert(#chat==before+2 and chat[#chat][1]=="[DungeonChromie] "..D.L.partyBoss:format("Jandice"))
+kill(2801,"Gandling",50)
+assert(DungeonChromieSession.splits[2].at==70)
+assert(chat[#chat-1][1]=="[DungeonChromie] "..D.L.partyBoss:format("Gandling"))
+assert(#chat==before+4 and chat[#chat][1]=="[DungeonChromie] "..D.L.completed:format(D.byKey.scholo.name,"1:10"))
 local found=false
 for _,r in ipairs(D.board("scholo")) do if #r.members==5 and r.total==70 then found=true end end
 assert(found)
@@ -486,11 +501,15 @@ local function signal(sender,stamp)
 end
 signal("outsider-Realm",clicked-2)
 assert(DungeonChromieSession.start==clicked)
+local beforeCrossed=#chat
 signal("party2-Realm",clicked-1)
 signal("party1-Realm",clicked+1)
 assert(DungeonChromieSession.start==clicked-1 and DungeonChromieSession.members==roster)
 DungeonChromieDB.partyRuns={}
 kill(2801,"Gandling",10)
+for _,cb in ipairs(after) do cb() end
+after={}
+assert(#chat==beforeCrossed)
 local points=D.scores()
 assert(#D.board("scholo")==1 and #points==5)
 for _,player in ipairs(points) do assert(player.points==D.runPoints("scholo",12)) end
@@ -534,3 +553,38 @@ addTime("D",1401,2804)
 assert(D.scoreTarget("scholo",nil,sig)==1900 and playerPoints("A")==158)
 assert(D.scoreTarget("scholo",nil,other)==3000)
 print("OK: dynamic rescoring, roster deduplication, separate routes, median threshold and cache invalidation")
+
+-- Use the settings controls to mute each outgoing notice independently.
+local controls={}
+for _,frame in ipairs(frames) do
+    if frame.kind=="CheckButton" then controls[#controls+1]=frame end
+end
+findButton(D.L.settings):OnClick()
+local kinds={"start","boss","finish"}
+for i,kind in ipairs(kinds) do
+    local control=controls[i]
+    assert(control:GetChecked())
+    control:SetChecked(false)
+    control:OnClick()
+    event("ADDON_LOADED","DungeonChromie")
+    findButton(D.L.groups):OnClick()
+    findButton(D.L.settings):OnClick()
+    assert(not control:GetChecked() and DungeonChromieDB.partyNotices[kind]==false)
+    local count=#chat
+    for _,other in ipairs(kinds) do D.announceParty(other,other) end
+    assert(#chat==count+2)
+    for n=count+1,#chat do assert(chat[n][1]~="[DungeonChromie] "..kind) end
+    control:SetChecked(true)
+    control:OnClick()
+    assert(D.partyNoticeEnabled(kind))
+end
+for _,control in ipairs(controls) do control:SetChecked(false) control:OnClick() end
+local count=#chat
+DungeonChromieDB.partyRuns={}
+DungeonChromieSession=nil
+nextVisit()
+D.startRun()
+kill(2804,"Jandice",30)
+kill(2801,"Gandling",40)
+assert(#chat==count and #D.board("scholo")==1 and #D.scores()==5)
+print("OK: independent party notices, persistence, re-enabling, silent ranked finish")

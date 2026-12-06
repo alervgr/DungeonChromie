@@ -1,5 +1,10 @@
 # DungeonChromie
 
+## 1.4.0-beta1
+
+- Party chat announces the start of a dungeon run, the name of each defeated boss, and the final clear time.
+- In **Settings**, choose which of the three announcements your addon sends. All are enabled by default and your choices are saved across characters.
+
 ## 1.3.1-beta1
 
 - Any party member can start the shared timer. Simultaneous clicks use one start time, and every member of a ranked party earns individual credit.

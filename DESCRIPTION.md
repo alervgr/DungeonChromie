@@ -8,6 +8,8 @@ Gather just inside the entrance. The panel shows how many party members are near
 
 As each boss falls, the timer shows its portrait, your elapsed time, and how far ahead of or behind the record you are when a matching split is available. The clock stops at the final boss and includes travel, wipes, and optional encounters.
 
+In **Settings**, choose whether your addon announces the start, each defeated boss, and the final time in party chat.
+
 ## Leaderboards
 
 - **Groups** — Compare clear times for each dungeon or wing, regardless of party composition. Open a run to see each player's name, class icon, race, specialization, and level, along with boss kill times and fight durations when available.

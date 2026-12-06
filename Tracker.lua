@@ -209,6 +209,13 @@ local function begin(r,stamp,ranked)
     D.refresh()
 end
 
+local function announceStart(r)
+    if r~=DungeonChromieSession or r.outside or r.startAnnounced or
+        r.announcer~=UnitGUID("player") then return end
+    r.startAnnounced=true
+    D.announceParty("start",L.partyStarted:format(r.key and D.byKey[r.key].name or r.zone))
+end
+
 function D.startRun()
     local r=DungeonChromieSession
     if not r or r.start or r.done or r.outside then return end
@@ -219,14 +226,22 @@ function D.startRun()
     local ranked=r.fresh and not r.earlyFight and D.atEntrance(r)
     local stamp=now()
     begin(r,stamp,ranked)
-    if total>1 then D.sendPartyStart(map,stamp,r.fresh) end
+    if total>1 then
+        r.announcer=UnitGUID("player")
+        D.sendPartyStart(map,stamp,r.fresh)
+        -- Let simultaneous start messages settle before posting in visible chat.
+        C_Timer.After(1,function() if not r.done then announceStart(r) end end)
+    end
 end
 
-function D.receivePartyStart(map,stamp,ranked)
+function D.receivePartyStart(map,stamp,ranked,senderGUID)
     local r=DungeonChromieSession
     if not r or r.done or r.outside or map~=r.map or not stamp or stamp~=math.floor(stamp) or
         stamp<r.enteredAt or stamp>now()+1 or now()-stamp>10 then return end
     if r.start then
+        if senderGUID and (stamp<r.start or (stamp==r.start and r.announcer and senderGUID<r.announcer)) then
+            r.announcer=senderGUID
+        end
         -- Crossed clicks converge on the first server second. Never reset a running clock.
         if stamp<r.start and r.startEligible~=nil then
             local offset=r.start-stamp
@@ -240,7 +255,10 @@ function D.receivePartyStart(map,stamp,ranked)
         return
     end
     local present,total=D.partyPresent()
-    if present==total then begin(r,stamp,ranked) end
+    if present==total then
+        r.announcer=senderGUID
+        begin(r,stamp,ranked)
+    end
 end
 local function freshEntry(reset)
     if GetInstanceLockTimeRemaining then
@@ -297,6 +315,10 @@ local function finish()
     r.done=true
     r.differentRoute=r.signature and D.routeSignature(r)~=r.signature
     if not r.start then r.hidePrompt=true return end
+    if r.announcer and r.announcer==UnitGUID("player") then
+        announceStart(r)
+        D.announceParty("finish",L.completed:format(D.byKey[r.key].name,D.clock(last.at)))
+    end
     if not r.fresh then D.say(L.practice) return end
     if #r.members<2 or r.changed or groupKey(members())~=groupKey(r.members) then
         D.say(L.unranked)
@@ -326,6 +348,10 @@ local function split(id,name,start,guid)
     end
     local item={id=id,name=name or L.boss,at=at,duration=start and math.max(0,now()-start),guid=guid}
     r.splits[#r.splits+1]=item
+    if r.start and r.announcer and r.announcer==UnitGUID("player") then
+        announceStart(r)
+        D.announceParty("boss",L.partyBoss:format(item.name))
+    end
     if r.start then D.say(item.name.."  "..D.clock(at)..(item.duration and " · "..L.combat.." "..D.clock(item.duration) or "")) end
     r.delta=nil
     for _,s in ipairs(r.target and r.target.splits or {}) do

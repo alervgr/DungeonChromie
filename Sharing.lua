@@ -7,6 +7,16 @@ local function partyChannel()
     if IsInGroup(LE_PARTY_CATEGORY_INSTANCE) then return "INSTANCE_CHAT" end
     if IsInGroup() and not IsInRaid() then return "PARTY" end
 end
+function D.partyNoticeEnabled(kind)
+    local prefs=DungeonChromieDB.partyNotices
+    return not prefs or prefs[kind]~=false
+end
+function D.announceParty(kind,message)
+    if not D.partyNoticeEnabled(kind) then return end
+    local channel=partyChannel()
+    local sendChat=C_ChatInfo and C_ChatInfo.SendChatMessage or SendChatMessage
+    if channel and sendChat then pcall(sendChat,"[DungeonChromie] "..message,channel) end
+end
 local function enqueue(ch,target,...)
     if not ch or not comm then return end
     local fields={...}
@@ -153,7 +163,7 @@ local function receive(msg,ch,sender)
             local name,realm=UnitFullName(unit)
             if not realm or realm=="" then realm=GetNormalizedRealmName and GetNormalizedRealmName() end
             if name and (sender==name or (realm and sender==name.."-"..realm)) then
-                D.receivePartyStart(tonumber(t),tonumber(a),b=="1")
+                D.receivePartyStart(tonumber(t),tonumber(a),b=="1",UnitGUID(unit))
                 return
             end
         end

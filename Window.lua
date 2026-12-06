@@ -342,6 +342,28 @@ local compare=button(window,L.sameBosses,13,-414,242,function()
 end)
 local groups=button(window,L.groups,82,-53,113,function() selectMode("catalog") end)
 local individual=button(window,L.individual,199,-53,113,function() selectMode("points") end)
+local settings=button(window,L.settings,316,-53,125,function() selectMode("settings") end)
+local options=CreateFrame("Frame",nil,window,"BackdropTemplate")
+options:SetAllPoints(index)
+options:SetFrameLevel(index:GetFrameLevel())
+options:EnableMouse(true)
+skin(options,.032,.052,.059)
+label(options,"GameFontNormalLarge",18,-18):SetText(L.partyNotices)
+local checks={}
+for i,kind in ipairs({"start","boss","finish"}) do
+    local check=CreateFrame("CheckButton",nil,options,"UICheckButtonTemplate")
+    check:SetSize(28,28)
+    check:SetPoint("TOPLEFT",18,-54-(i-1)*36)
+    check:SetHitRectInsets(0,-260,0,0)
+    local caption=check:CreateFontString(nil,"OVERLAY","GameFontHighlight")
+    caption:SetPoint("LEFT",check,"RIGHT",6,0)
+    caption:SetText(L["notice_"..kind])
+    check:SetScript("OnClick",function(self)
+        DungeonChromieDB.partyNotices=DungeonChromieDB.partyNotices or {}
+        DungeonChromieDB.partyNotices[kind]=self:GetChecked() and true or false
+    end)
+    checks[kind]=check
+end
 local share=button(window,L.share,627,-463,157,function()
     if detail and (IsInGroup() or IsInGuild()) then
         D.broadcast(detail)
@@ -381,6 +403,13 @@ function D.refresh(reset)
     groups:SetBackdropColor(isGroup and .24 or .095,isGroup and .18 or .105,.10)
     individual:SetBackdropColor(mode=="points" and .24 or .095,mode=="points" and .18 or .105,.10)
     index:SetShown(mode=="catalog")
+    local editing=mode=="settings"
+    settings:SetBackdropColor(editing and .24 or .095,editing and .18 or .105,.10)
+    options:SetShown(editing)
+    if editing then
+        for kind,check in pairs(checks) do check:SetChecked(D.partyNoticeEnabled(kind)) end
+        return
+    end
     compare:Hide()
     if mode=="catalog" then paintCards() return end
     D.selected=D.selected or D.catalog[1].key
