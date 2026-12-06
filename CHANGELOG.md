@@ -1,5 +1,10 @@
 # DungeonChromie
 
+## 1.5.1-beta1
+
+- Loading the addon inside a dungeon can now qualify for the rankings. Gather at a previously observed entrance and press **Start** when the game reports all bosses alive. The timer starts on the click.
+- On a first visit or when position data is unavailable, a nearby party member who can verify the entrance can start the shared ranked timer. Each newly loaded client still checks boss progress and combat.
+
 ## 1.5.0-beta1
 
 - Start the timer on shared maps without choosing a wing. The final boss identifies the wing. If you selected another wing, you can confirm the correction and keep the time of the kill.

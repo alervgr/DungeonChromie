@@ -615,3 +615,50 @@ kill(448,"Herod",48)
 assert(DungeonChromieSession.delta==-2)
 for _,d in ipairs(D.catalog) do assert(D.finishBosses[d.key],d.key) end
 print("OK: automatic wing, corrected finish time, equivalent split IDs, boss objectives")
+
+-- Learn the real portal on entry. Loading at a different location must never
+-- turn that location into an entrance, even when every boss is alive.
+local px,py=100,200
+function UnitPosition() return px,py end
+leave()
+env.map,env.name=2994,"Alcaz Prison"
+DungeonChromieSession=nil
+enter()
+local function loadInside()
+    DungeonChromieSession=nil
+    event("PLAYER_ENTERING_WORLD",false,true)
+    tickers[.25]()
+end
+loadInside()
+assert(startButton.caption.text==D.L.startRun)
+D.startRun()
+assert(DungeonChromieSession.fresh)
+kill(3409,"Blazeroar",42)
+assert(D.board("alcaz")[1].total==42)
+px=300
+loadInside()
+DungeonChromieSession.loadedInside=nil
+enter()
+assert(DungeonChromieSession.loadedInside and not D.canStartRanked(DungeonChromieSession))
+loadInside()
+assert(startButton.caption.text==D.L.practice)
+D.startRun()
+assert(not DungeonChromieSession.fresh)
+px=100
+env.defeated=1
+loadInside()
+D.receivePartyStart(2994,env.clock,true,"Player-1-A")
+assert(not DungeonChromieSession.fresh)
+env.defeated=0
+env.bossCount=0
+loadInside()
+assert(startButton.caption.text==D.L.practice)
+env.bossCount=5
+tickers[.25]()
+assert(startButton.caption.text==D.L.startRun)
+UnitPosition=nil
+loadInside()
+assert(startButton.caption.text==D.L.practice)
+D.receivePartyStart(2994,env.clock,true,"Player-1-A")
+assert(DungeonChromieSession.fresh)
+print("OK: ranked inside start, entrance evidence, boss progress and nearby shared start")

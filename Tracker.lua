@@ -189,18 +189,68 @@ local function entrancePosition()
         if type(x)=="number" and type(y)=="number" and (x~=0 or y~=0) then return x,y end
     end
 end
+local function freshEntry(reset)
+    if GetInstanceLockTimeRemaining then
+        local ok,_,_,total,killed=pcall(GetInstanceLockTimeRemaining)
+        if ok and type(killed)=="number" and type(total)=="number" and total>0 then
+            return killed==0
+        end
+    end
+    return reset
+end
+
+-- Only an observed portal crossing supplies a trusted entrance position.
+local function rememberDoor(map,x,y)
+    if not map or not x then return end
+    local doors=DungeonChromieDB.entrances or {}
+    DungeonChromieDB.entrances=doors
+    doors[map]=doors[map] or {}
+    for _,door in ipairs(doors[map]) do
+        if (x-door.x)^2+(y-door.y)^2<=10^2 then return end
+    end
+    table.insert(doors[map],{x=x,y=y})
+end
+
 function D.atEntrance(r)
     local x,y=entrancePosition()
+    if r.loadedInside then
+        if x then
+            for _,door in ipairs((DungeonChromieDB.entrances or {})[r.map] or {}) do
+                if (x-door.x)^2+(y-door.y)^2<=30^2 then return true end
+            end
+        end
+        return false
+    end
     if x and r.doorX then
         return (x-r.doorX)^2+(y-r.doorY)^2<=30^2
     end
     return not r.moved
 end
 
+local function eligible(r)
+    if r.earlyFight or #r.splits>0 then return false end
+    if r.loadedInside then
+        if UnitAffectingCombat then
+            for i=0,GetNumSubgroupMembers() do
+                if UnitAffectingCombat(i==0 and "player" or "party"..i) then
+                    r.earlyFight=true
+                    return false
+                end
+            end
+        end
+        return freshEntry(false)
+    end
+    return r.fresh
+end
+
+function D.canStartRanked(r)
+    return D.atEntrance(r) and eligible(r)
+end
+
 local function begin(r,stamp,ranked)
     r.start=stamp
     r.members=members()
-    r.startEligible=r.fresh and not r.earlyFight and #r.splits==0
+    r.startEligible=eligible(r)
     r.fresh=ranked and r.startEligible
     r.splits={}
     if not r.fresh then D.say(L.practice) end
@@ -226,7 +276,7 @@ function D.startRun()
     if kind~="party" or IsInRaid() or name~=r.zone or map~=r.map then return end
     local present,total=D.partyPresent()
     if present~=total then return end
-    local ranked=r.fresh and not r.earlyFight and D.atEntrance(r)
+    local ranked=D.canStartRanked(r)
     local stamp=now()
     begin(r,stamp,ranked)
     if total>1 then
@@ -263,16 +313,6 @@ function D.receivePartyStart(map,stamp,ranked,senderGUID)
         begin(r,stamp,ranked)
     end
 end
-local function freshEntry(reset)
-    if GetInstanceLockTimeRemaining then
-        local ok,_,_,total,killed=pcall(GetInstanceLockTimeRemaining)
-        if ok and type(killed)=="number" and type(total)=="number" and total>0 then
-            return killed==0
-        end
-    end
-    return reset
-end
-
 local function zone()
     local name,kind,_,_,_,_,_,map=GetInstanceInfo()
     local r=DungeonChromieSession
@@ -290,8 +330,17 @@ local function zone()
     resetMessages={}
     if not reset and r and r.enteredAt and r.map==map and r.zone==name and
         (not r.outside or (not r.done and now()-r.outside<1800)) then
+        if r.loadedInside==nil and not r.start and not r.done and not r.fresh then
+            -- A pending visit saved by 1.5.0 has no trusted portal provenance.
+            r.loadedInside=true
+        end
         if crossed and not r.start then
             r.doorX,r.doorY=entrancePosition()
+            rememberDoor(map,r.doorX,r.doorY)
+            if r.loadedInside then
+                r.loadedInside=false
+                r.fresh=freshEntry(reset)
+            end
             r.moved=false
         end
         r.outside=nil
@@ -305,7 +354,8 @@ local function zone()
     specs,attempted,requested={},{},nil
     local choices=D.candidates(name,map)
     local x,y=entrancePosition()
-    DungeonChromieSession={partyStart=true,doorX=x,doorY=y,map=map,zone=name,members=party,splits={},unknown=#choices==0,
+    if crossed then rememberDoor(map,x,y) end
+    DungeonChromieSession={loadedInside=not crossed,partyStart=true,doorX=x,doorY=y,map=map,zone=name,members=party,splits={},unknown=#choices==0,
         enteredAt=now(),fresh=crossed and freshEntry(reset) or false}
     encounters,bossUnits={},{}
     if #choices==1 then choose(choices[1].key) end

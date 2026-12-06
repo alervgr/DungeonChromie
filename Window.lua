@@ -562,7 +562,7 @@ C_Timer.NewTicker(.25,function()
     if pending then
         local present,total=D.partyPresent()
         local ready=present==total
-        local caption=r.fresh and not r.earlyFight and D.atEntrance(r) and L.startRun or L.practice
+        local caption=D.canStartRanked(r) and L.startRun or L.practice
         if not ready then caption=L.waitParty:format(present,total) end
         start.caption:SetText(caption)
         start:SetEnabled(ready)
