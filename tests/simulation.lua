@@ -588,3 +588,30 @@ kill(2804,"Jandice",30)
 kill(2801,"Gandling",40)
 assert(#chat==count and #D.board("scholo")==1 and #D.scores()==5)
 print("OK: independent party notices, persistence, re-enabling, silent ranked finish")
+
+-- A generic shared map can start immediately. Correcting a manual pick keeps
+-- the final boss timestamp even if the player takes time to confirm.
+leave()
+env.map,env.name=189,"Scarlet Monastery"
+enter()
+D.startRun()
+assert(not DungeonChromieSession.key)
+kill(448,"Herod",45)
+assert(DungeonChromieSession.done and DungeonChromieSession.key=="smarm")
+nextVisit()
+D.chooseWing("smlib")
+D.startRun()
+kill(448,"Herod",42)
+assert(not DungeonChromieSession.done and DungeonChromieSession.wingFinish.key=="smarm")
+env.clock=env.clock+15
+D.confirmWing()
+local corrected=D.board("smarm")[1]
+assert(DungeonChromieSession.done and corrected.total==42 and #corrected.splits==1)
+nextVisit()
+D.chooseWing("smarm")
+D.startRun()
+DungeonChromieSession.target={splits={{id="n3975",name="Other locale",at=50}}}
+kill(448,"Herod",48)
+assert(DungeonChromieSession.delta==-2)
+for _,d in ipairs(D.catalog) do assert(D.finishBosses[d.key],d.key) end
+print("OK: automatic wing, corrected finish time, equivalent split IDs, boss objectives")

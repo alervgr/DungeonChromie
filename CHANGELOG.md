@@ -1,5 +1,12 @@
 # DungeonChromie
 
+## 1.5.0-beta1
+
+- Start the timer on shared maps without choosing a wing. The final boss identifies the wing. If you selected another wing, you can confirm the correction and keep the time of the kill.
+- See the final boss before starting and when hovering over the wing selection button.
+- A roster change now shows an unranked notice during the run. Boss splits match equivalent encounter and creature IDs across client languages.
+- Reduced the minimap button from 31 to 24 UI units to fit alongside other addon icons.
+
 ## 1.4.0-beta1
 
 - Party chat announces the start of a dungeon run, the name of each defeated boss, and the final clear time.

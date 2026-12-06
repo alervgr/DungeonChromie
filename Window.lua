@@ -373,6 +373,12 @@ end)
 local wing=button(window,L.wing,282,-463,185,function()
     D.chooseWing(D.selected)
 end)
+wing:SetScript("OnEnter",function(self)
+    GameTooltip:SetOwner(self,"ANCHOR_TOP")
+    GameTooltip:SetText(L.objective:format(D.finishBosses[D.selected]))
+    GameTooltip:Show()
+end)
+wing:SetScript("OnLeave",function() GameTooltip:Hide() end)
 local hint=label(window,"GameFontDisableSmall",20,-470)
 hint:SetText(L.hint)
 hint:SetWidth(232)
@@ -441,7 +447,7 @@ function D.refresh(reset)
         locationArt(banner,D.selected,.036)
     end
     local s=DungeonChromieSession
-    wing:SetShown(isGroup and s and not s.outside and not s.done and not s.key and
+    wing:SetShown(isGroup and s and not s.outside and not s.done and s.key~=D.selected and
         (s.unknown or D.byKey[D.selected].map==s.map) or false)
     local rows={}
     share:SetShown(detail~=nil)
@@ -494,7 +500,7 @@ local function toggle()
 end
 
 local icon=CreateFrame("Button","DungeonChromieMinimapButton",Minimap)
-icon:SetSize(31,31)
+icon:SetSize(24,24)
 icon:SetFrameStrata("MEDIUM")
 icon:SetFrameLevel(Minimap:GetFrameLevel()+8)
 icon:SetPoint("CENTER",Minimap,"CENTER",Minimap:GetWidth()*.36,Minimap:GetHeight()*.36)
@@ -544,6 +550,8 @@ dismiss:SetScript("OnClick",function()
     local r=DungeonChromieSession
     if r and not r.start then r.hidePrompt=true; hud:Hide() end
 end)
+local status=label(hud,"GameFontHighlightSmall",12,-58)
+local correction=button(hud,"",12,-115,260,D.confirmWing)
 local shownSplit
 C_Timer.NewTicker(.25,function()
     local r=DungeonChromieSession
@@ -565,9 +573,18 @@ C_Timer.NewTicker(.25,function()
     target:SetShown(not pending)
     bossName:SetShown(not pending)
     delta:SetShown(not pending)
+    status:SetShown(pending or r.changed)
+    correction:SetShown(r.wingFinish~=nil and not r.done and not pending)
+    if r.wingFinish then
+        correction.caption:SetText(L.correctWing:format(D.byKey[r.wingFinish.key].name))
+    end
     if pending then
+        status:ClearAllPoints()
+        status:SetPoint("TOPLEFT",12,-58)
+        status:SetText(r.key and L.objective:format(D.finishBosses[r.key]) or
+            (r.unknown and L.pickWing or L.autoWing))
         bossFace:Hide()
-        hud:SetHeight(65)
+        hud:SetHeight(82)
         return
     end
     local last=r.splits[#r.splits]
@@ -578,13 +595,25 @@ C_Timer.NewTicker(.25,function()
     elseif r.target then
         local diff=r.target.total-elapsed
         target:SetText(L.record.." "..D.clock(r.target.total).."    ·    "..(diff>=0 and L.left.." " or L.over.." ")..D.clock(diff))
-    else target:SetText(r.key and L.noRecord or L.pickWing) end
+    else target:SetText(r.key and L.noRecord or (r.unknown and L.pickWing or L.autoWing)) end
     if last~=shownSplit then
         shownSplit=last
         if last then setBossPortrait(bossFace,last.id) end
         bossName:SetText(last and last.name or "")
     end
     bossFace:SetShown(last~=nil)
-    hud:SetHeight(last and 111 or 77)
+    local height=last and 111 or 77
+    if r.changed then
+        status:ClearAllPoints()
+        status:SetPoint("TOPLEFT",12,-height)
+        status:SetText(L.groupChanged)
+        height=height+20
+    end
+    if r.wingFinish and not r.done then
+        correction:ClearAllPoints()
+        correction:SetPoint("TOPLEFT",12,-height)
+        height=height+30
+    end
+    hud:SetHeight(height)
     delta:SetText(not r.differentRoute and last and r.delta and ((r.delta<=0 and "−" or "+")..D.clock(r.delta)) or "")
 end)

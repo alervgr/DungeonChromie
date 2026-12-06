@@ -140,6 +140,9 @@ end)
 
 local function choose(key)
     local r=DungeonChromieSession
+    if r.key and r.key~=key then
+        r.route,r.signature,r.delta,r.wingFinish=nil,nil,nil,nil
+    end
     r.key=key
     r.target=D.board(key)[1]
     if r.start and D.requestRecord then D.requestRecord(key,r.target) end
@@ -157,7 +160,7 @@ function D.raceRoute(key,route,signature)
 end
 function D.chooseWing(key)
     local r=DungeonChromieSession
-    if r and not r.done and not r.key and D.byKey[key] and
+    if r and not r.outside and not r.done and r.key~=key and D.byKey[key] and
         (r.unknown or D.byKey[key].map==r.map) then choose(key) end
 end
 
@@ -204,7 +207,7 @@ local function begin(r,stamp,ranked)
     if r.key then
         r.target=D.board(r.key,r.route,r.signature)[1]
         D.requestRecord(r.key,r.target,r.route,r.signature)
-    else D.say(L.pickWing) end
+    else D.say(r.unknown and L.pickWing or L.autoWing) end
     D.requestSpecs()
     D.refresh()
 end
@@ -355,19 +358,44 @@ local function split(id,name,start,guid)
     if r.start then D.say(item.name.."  "..D.clock(at)..(item.duration and " · "..L.combat.." "..D.clock(item.duration) or "")) end
     r.delta=nil
     for _,s in ipairs(r.target and r.target.splits or {}) do
-        if (s.id==id or s.name==name) then r.delta=at-s.at break end
+        if (D.encounterAlias[s.id] or s.id)==(D.encounterAlias[id] or id) or s.name==name then r.delta=at-s.at break end
     end
     if D.refresh then D.refresh() end
+end
+
+local function matchesFinal(r,d)
+    return d and (d.key==r.key or (d.map==r.map and (not r.key or
+        (d.family and d.family==D.byKey[r.key].family))))
+end
+
+local function finalSplit(r,d)
+    if r.key and r.key~=d.key and r.start then
+        r.wingFinish={key=d.key,index=#r.splits}
+        return
+    end
+    if r.key~=d.key then choose(d.key) end
+    r.wingFinish=nil
+    finish()
+end
+
+function D.confirmWing()
+    local r=DungeonChromieSession
+    local candidate=r and r.wingFinish
+    if not candidate or r.done or r.outside then return end
+    for i=#r.splits,candidate.index+1,-1 do r.splits[i]=nil end
+    r.route,r.signature,r.delta,r.wingFinish=nil,nil,nil,nil
+    choose(candidate.key)
+    finish()
 end
 
 local function encounterKill(id,name)
     local r=DungeonChromieSession
     if not r or not r.enteredAt or r.outside or r.done then return end
     local key=D.finalEncounter[id]
-    local final=key and (key==r.key or (not r.key and D.byKey[key].map==r.map))
-    if final and not r.key then choose(key) end
+    local d=D.byKey[key]
+    if matchesFinal(r,d) and not r.key then choose(key) end
     split("e"..id,name,encounters[id])
-    if final then finish() end
+    if matchesFinal(r,d) then finalSplit(r,d) end
 end
 
 local function npcID(guid)
@@ -390,15 +418,15 @@ local function combat()
         if not npc then return end
         local final
         for _,d in ipairs(D.catalog) do
-            if d.final==npc and (d.key==r.key or (d.map==r.map and not r.key)) then final=d break end
+            if d.final==npc and matchesFinal(r,d) then final=d break end
         end
-        if final and not r.key then choose(final.key) end
         if final or bossUnits[dst] then
             -- Multi-actor encounters are timed as one fight by ENCOUNTER_END.
             if not next(encounters) or (final and not D.hasFinalEvent[final.key]) then
                 local _,engage=next(encounters)
+                if final and not r.key then choose(final.key) end
                 split("n"..npc,name,engage or bossUnits[dst],dst)
-                if final then finish() end
+                if final then finalSplit(r,final) end
             end
         end
     elseif event:find("_DAMAGE",1,true) or event:find("_MISSED",1,true) then
@@ -414,7 +442,11 @@ local function roster()
     local r=DungeonChromieSession
     if not r or not r.enteredAt or r.outside or r.done then return end
     local current=members()
-    if r.start and groupKey(current)~=groupKey(r.members) then r.changed=true end
+    if r.start and not r.changed and #current==GetNumSubgroupMembers()+1 and
+        groupKey(current)~=groupKey(r.members) then
+        r.changed=true
+        D.say(L.groupChanged)
+    end
 end
 
 for _,e in ipairs({"ADDON_LOADED","PLAYER_ENTERING_WORLD","ZONE_CHANGED_NEW_AREA","GROUP_ROSTER_UPDATE",
