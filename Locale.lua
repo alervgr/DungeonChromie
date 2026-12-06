@@ -2,6 +2,10 @@ local _, D = ...
 local locale = GetLocale()
 D.locale = ({esMX="esES", enGB="enUS"})[locale] or locale
 D.L = {
+    autoWing = "Wing detected at the final boss",
+    objective = "Final boss: %s",
+    correctWing = "Finish in %s?",
+    groupChanged = "Unranked · group changed",
     settings = "Settings",
     partyNotices = "Messages sent to party chat",
     notice_start = "Run started",
@@ -70,3 +74,41 @@ function D.displaySpec(spec)
     if not spec or spec=="Sin determinar" or spec=="?" then return D.L.unknown end
     return spec
 end
+
+D.L.finishBosses = {
+    rfc="Bazzalan",
+    than="Durgen Dirgehammer",
+    lorda="Rathmael",
+    wc="Mutanus the Devourer",
+    dm="Edwin VanCleef",
+    sfk="Archmage Arugal",
+    bfd="Aku'mai",
+    stock="Bazil Thredd",
+    dig="Relic Guardian",
+    gnom="Mekgineer Thermaplugg",
+    dala="Shade of the Archmage",
+    rfk="Charlga Razorflank",
+    smgy="Bloodmage Thalnos",
+    smlib="Arcanist Doan",
+    smarm="Herod",
+    smcat="Mograine and Whitemane",
+    drown="Minloth the Serpent",
+    rfd="Amnennar the Coldbringer",
+    ulda="Archaedas",
+    krol="Overseer Mugg",
+    zf="Chief Ukorz Sandscalp",
+    mara="Princess Theradras",
+    st="Shade of Eranikus",
+    alcaz="Blazeroar",
+    brd="Emperor Dagran Thaurissan",
+    maw="Varrox Bleakhoof",
+    dme="Alzzin the Wildshaper",
+    dmw="Prince Tortheldrin",
+    dmn="King Gordok",
+    lbrs="Overlord Wyrmthalak",
+    ubrs="General Drakkisath",
+    strlive="Balnazzar",
+    strdead="Baron Rivendare",
+    scholo="Darkmaster Gandling",
+    terr="Nanaya",
+}
