@@ -613,5 +613,5 @@ D.startRun()
 DungeonChromieSession.target={splits={{id="n3975",name="Other locale",at=50}}}
 kill(448,"Herod",48)
 assert(DungeonChromieSession.delta==-2)
-for _,d in ipairs(D.catalog) do assert(D.L.finishBosses[d.key],d.key) end
+for _,d in ipairs(D.catalog) do assert(D.finishBosses[d.key],d.key) end
 print("OK: automatic wing, corrected finish time, equivalent split IDs, boss objectives")

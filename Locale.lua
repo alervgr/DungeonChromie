@@ -75,7 +75,7 @@ function D.displaySpec(spec)
     return spec
 end
 
-D.L.finishBosses = {
+D.finishBosses = {
     rfc="Bazzalan",
     than="Durgen Dirgehammer",
     lorda="Rathmael",

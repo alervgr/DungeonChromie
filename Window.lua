@@ -375,7 +375,7 @@ local wing=button(window,L.wing,282,-463,185,function()
 end)
 wing:SetScript("OnEnter",function(self)
     GameTooltip:SetOwner(self,"ANCHOR_TOP")
-    GameTooltip:SetText(L.objective:format(L.finishBosses[D.selected]))
+    GameTooltip:SetText(L.objective:format(D.finishBosses[D.selected]))
     GameTooltip:Show()
 end)
 wing:SetScript("OnLeave",function() GameTooltip:Hide() end)
@@ -581,7 +581,7 @@ C_Timer.NewTicker(.25,function()
     if pending then
         status:ClearAllPoints()
         status:SetPoint("TOPLEFT",12,-58)
-        status:SetText(r.key and L.objective:format(L.finishBosses[r.key]) or
+        status:SetText(r.key and L.objective:format(D.finishBosses[r.key]) or
             (r.unknown and L.pickWing or L.autoWing))
         bossFace:Hide()
         hud:SetHeight(82)

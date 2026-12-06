@@ -67,7 +67,7 @@ L.dead = "No-muertos"
 L.notes = "Clasificaciones de mazmorras y contrarreloj contra el grupo más rápido conocido."
 L.noGuild = "Sin hermandad"
 
-L.finishBosses = {
+D.finishBosses = {
     rfc="Bazzalan",
     than="Durgen Dirgehammer",
     lorda="Rathmael",
