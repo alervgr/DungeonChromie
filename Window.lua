@@ -500,7 +500,7 @@ local function toggle()
 end
 
 local icon=CreateFrame("Button","DungeonChromieMinimapButton",Minimap)
-icon:SetSize(31,31)
+icon:SetSize(24,24)
 icon:SetFrameStrata("MEDIUM")
 icon:SetFrameLevel(Minimap:GetFrameLevel()+8)
 icon:SetPoint("CENTER",Minimap,"CENTER",Minimap:GetWidth()*.36,Minimap:GetHeight()*.36)
