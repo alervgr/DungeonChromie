@@ -694,3 +694,25 @@ env.defeated=0
 D.startRun()
 assert(DungeonChromieSession.fresh)
 print("OK: delayed boss progress and floor-specific entrance distance")
+
+-- Coordinates arrive just after the loading screen. Only a player who stayed
+-- still throughout the retry may supply the missing portal position.
+GetUnitSpeed=function() return 0 end
+C_Map=nil
+local function latePositionVisit()
+    leave()
+    DungeonChromieSession=nil
+    UnitPosition=nil
+    enter()
+    UnitPosition=function() return 42,75 end
+    return after[#after]
+end
+local retry=latePositionVisit()
+assert(not DungeonChromieSession.doorX)
+retry()
+assert(DungeonChromieSession.doorX==42)
+retry=latePositionVisit()
+event("PLAYER_STARTED_MOVING")
+retry()
+assert(not DungeonChromieSession.doorX)
+print("OK: delayed doorway position and movement before retry")

@@ -230,6 +230,23 @@ local function rememberDoor(map,x,y)
     table.insert(doors[map],{x=x,y=y})
 end
 
+local function captureDoor(r)
+    r.doorX,r.doorY=entrancePosition()
+    r.doorFloor=floorPosition()
+    rememberDoor(r.map,r.doorX,r.doorY)
+    if (r.doorX and r.doorFloor) or not GetUnitSpeed or GetUnitSpeed("player")~=0 then return end
+    -- Position APIs can become ready just after PLAYER_ENTERING_WORLD.
+    C_Timer.After(0.5,function()
+        if DungeonChromieSession~=r or r.outside or r.start or r.done or r.moved
+            or GetUnitSpeed("player")~=0 then return end
+        if not r.doorX then
+            r.doorX,r.doorY=entrancePosition()
+            rememberDoor(r.map,r.doorX,r.doorY)
+        end
+        if not r.doorFloor then r.doorFloor=floorPosition() end
+    end)
+end
+
 function D.atEntrance(r)
     local x,y=entrancePosition()
     if r.loadedInside then
@@ -362,9 +379,7 @@ local function zone()
             r.loadedInside=true
         end
         if crossed and not r.start then
-            r.doorX,r.doorY=entrancePosition()
-            r.doorFloor=floorPosition()
-            rememberDoor(map,r.doorX,r.doorY)
+            captureDoor(r)
             if r.loadedInside then
                 r.loadedInside=false
                 r.fresh=freshEntry(reset)
@@ -381,10 +396,9 @@ local function zone()
     end
     specs,attempted,requested={},{},nil
     local choices=D.candidates(name,map)
-    local x,y=entrancePosition()
-    if crossed then rememberDoor(map,x,y) end
-    DungeonChromieSession={loadedInside=not crossed,doorFloor=crossed and floorPosition() or nil,partyStart=true,doorX=x,doorY=y,map=map,zone=name,members=party,splits={},unknown=#choices==0,
+    DungeonChromieSession={loadedInside=not crossed,partyStart=true,map=map,zone=name,members=party,splits={},unknown=#choices==0,
         enteredAt=now(),fresh=crossed and freshEntry(reset) or false}
+    if crossed then captureDoor(DungeonChromieSession) end
     encounters,bossUnits={},{}
     if #choices==1 then choose(choices[1].key) end
 end
