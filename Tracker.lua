@@ -189,6 +189,25 @@ local function entrancePosition()
         if type(x)=="number" and type(y)=="number" and (x~=0 or y~=0) then return x,y end
     end
 end
+-- Keep floor-map positions in their own coordinate space. Outdoor portal
+-- pins and coordinates from a different floor cannot establish proximity.
+local function floorPosition()
+    if not C_Map or not Enum or not Enum.UIMapType or not C_Map.GetBestMapForUnit
+        or not C_Map.GetMapInfo or not C_Map.GetPlayerMapPosition
+        or not C_Map.GetMapWorldSize then return end
+    local id=C_Map.GetBestMapForUnit("player")
+    local info=id and C_Map.GetMapInfo(id)
+    if not info or info.mapType~=Enum.UIMapType.Dungeon then return end
+    local pos=C_Map.GetPlayerMapPosition(id,"player")
+    if not pos then return end
+    local x,y=pos:GetXY()
+    local w,h=C_Map.GetMapWorldSize(id)
+    if issecretvalue and (issecretvalue(x) or issecretvalue(y) or issecretvalue(w) or issecretvalue(h)) then return end
+    if type(x)=="number" and type(y)=="number" and x>=0 and x<=1 and y>=0 and y<=1
+        and (x~=0 or y~=0) and type(w)=="number" and w>0 and type(h)=="number" and h>0 then
+        return {id=id,x=x*w,y=y*h}
+    end
+end
 local function freshEntry(reset)
     if GetInstanceLockTimeRemaining then
         local ok,_,_,total,killed=pcall(GetInstanceLockTimeRemaining)
@@ -224,6 +243,12 @@ function D.atEntrance(r)
     if x and r.doorX then
         return (x-r.doorX)^2+(y-r.doorY)^2<=30^2
     end
+    if r.doorFloor then
+        local pos=floorPosition()
+        if pos then
+            return pos.id==r.doorFloor.id and (pos.x-r.doorFloor.x)^2+(pos.y-r.doorFloor.y)^2<=30^2
+        end
+    end
     return not r.moved
 end
 
@@ -240,6 +265,8 @@ local function eligible(r)
         end
         return freshEntry(false)
     end
+    -- Boss progress may first become available after the portal loading screen.
+    r.fresh=freshEntry(r.fresh)
     return r.fresh
 end
 
@@ -336,6 +363,7 @@ local function zone()
         end
         if crossed and not r.start then
             r.doorX,r.doorY=entrancePosition()
+            r.doorFloor=floorPosition()
             rememberDoor(map,r.doorX,r.doorY)
             if r.loadedInside then
                 r.loadedInside=false
@@ -355,7 +383,7 @@ local function zone()
     local choices=D.candidates(name,map)
     local x,y=entrancePosition()
     if crossed then rememberDoor(map,x,y) end
-    DungeonChromieSession={loadedInside=not crossed,partyStart=true,doorX=x,doorY=y,map=map,zone=name,members=party,splits={},unknown=#choices==0,
+    DungeonChromieSession={loadedInside=not crossed,doorFloor=crossed and floorPosition() or nil,partyStart=true,doorX=x,doorY=y,map=map,zone=name,members=party,splits={},unknown=#choices==0,
         enteredAt=now(),fresh=crossed and freshEntry(reset) or false}
     encounters,bossUnits={},{}
     if #choices==1 then choose(choices[1].key) end

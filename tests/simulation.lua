@@ -662,3 +662,35 @@ assert(startButton.caption.text==D.L.practice)
 D.receivePartyStart(2994,env.clock,true,"Player-1-A")
 assert(DungeonChromieSession.fresh)
 print("OK: ranked inside start, entrance evidence, boss progress and nearby shared start")
+
+-- First through the Alcaz portal, assemble the group while the server loads
+-- progress. Interior floor coordinates can verify a small step without UnitPosition.
+local floorID,floorX=100,0.5
+Enum=Enum or {}
+Enum.UIMapType={Dungeon=4}
+C_Map={
+    GetBestMapForUnit=function() return floorID end,
+    GetMapInfo=function() return {mapType=4} end,
+    GetPlayerMapPosition=function() return {GetXY=function() return floorX,0.5 end} end,
+    GetMapWorldSize=function() return 1000,800 end,
+}
+leave()
+DungeonChromieSession=nil
+env.bossCount=0
+enter()
+assert(not D.canStartRanked(DungeonChromieSession))
+event("PLAYER_STARTED_MOVING")
+floorX=0.51
+env.bossCount=5
+assert(D.canStartRanked(DungeonChromieSession))
+floorID=101
+assert(not D.canStartRanked(DungeonChromieSession))
+floorID,floorX=100,0.54
+assert(not D.canStartRanked(DungeonChromieSession))
+floorX=0.51
+env.defeated=1
+assert(not D.canStartRanked(DungeonChromieSession))
+env.defeated=0
+D.startRun()
+assert(DungeonChromieSession.fresh)
+print("OK: delayed boss progress and floor-specific entrance distance")
