@@ -685,7 +685,9 @@ env.bossCount=5
 assert(D.canStartRanked(DungeonChromieSession))
 floorID=101
 assert(not D.canStartRanked(DungeonChromieSession))
-floorID,floorX=100,0.54
+floorID,floorX=100,0.55
+assert(D.canStartRanked(DungeonChromieSession))
+floorX=0.551
 assert(not D.canStartRanked(DungeonChromieSession))
 floorX=0.51
 env.defeated=1

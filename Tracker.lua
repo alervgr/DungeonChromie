@@ -247,23 +247,24 @@ local function captureDoor(r)
     end)
 end
 
+local entranceRadiusSquared=50^2
 function D.atEntrance(r)
     local x,y=entrancePosition()
     if r.loadedInside then
         if x then
             for _,door in ipairs((DungeonChromieDB.entrances or {})[r.map] or {}) do
-                if (x-door.x)^2+(y-door.y)^2<=30^2 then return true end
+                if (x-door.x)^2+(y-door.y)^2<=entranceRadiusSquared then return true end
             end
         end
         return false
     end
     if x and r.doorX then
-        return (x-r.doorX)^2+(y-r.doorY)^2<=30^2
+        return (x-r.doorX)^2+(y-r.doorY)^2<=entranceRadiusSquared
     end
     if r.doorFloor then
         local pos=floorPosition()
         if pos then
-            return pos.id==r.doorFloor.id and (pos.x-r.doorFloor.x)^2+(pos.y-r.doorFloor.y)^2<=30^2
+            return pos.id==r.doorFloor.id and (pos.x-r.doorFloor.x)^2+(pos.y-r.doorFloor.y)^2<=entranceRadiusSquared
         end
     end
     return not r.moved
