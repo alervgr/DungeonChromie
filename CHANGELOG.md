@@ -1,5 +1,11 @@
 # DungeonChromie
 
+## 1.5.2-beta1
+
+- You can now start a ranked run within 50 yards of the dungeon entrance while your party gathers.
+- The timer rechecks boss progress while you wait and when you start, so a delayed update after the loading screen can make a fresh run eligible.
+- Entrance checks can use positions on the same dungeon floor when world coordinates are unavailable. If coordinates are missing on entry, the addon checks again after half a second while you remain still.
+
 ## 1.5.1-beta1
 
 - Loading the addon inside a dungeon can now qualify for the rankings. Gather at a previously observed entrance and press **Start** when the game reports all bosses alive. The timer starts on the click.

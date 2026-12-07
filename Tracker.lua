@@ -189,6 +189,25 @@ local function entrancePosition()
         if type(x)=="number" and type(y)=="number" and (x~=0 or y~=0) then return x,y end
     end
 end
+-- Keep floor-map positions in their own coordinate space. Outdoor portal
+-- pins and coordinates from a different floor cannot establish proximity.
+local function floorPosition()
+    if not C_Map or not Enum or not Enum.UIMapType or not C_Map.GetBestMapForUnit
+        or not C_Map.GetMapInfo or not C_Map.GetPlayerMapPosition
+        or not C_Map.GetMapWorldSize then return end
+    local id=C_Map.GetBestMapForUnit("player")
+    local info=id and C_Map.GetMapInfo(id)
+    if not info or info.mapType~=Enum.UIMapType.Dungeon then return end
+    local pos=C_Map.GetPlayerMapPosition(id,"player")
+    if not pos then return end
+    local x,y=pos:GetXY()
+    local w,h=C_Map.GetMapWorldSize(id)
+    if issecretvalue and (issecretvalue(x) or issecretvalue(y) or issecretvalue(w) or issecretvalue(h)) then return end
+    if type(x)=="number" and type(y)=="number" and x>=0 and x<=1 and y>=0 and y<=1
+        and (x~=0 or y~=0) and type(w)=="number" and w>0 and type(h)=="number" and h>0 then
+        return {id=id,x=x*w,y=y*h}
+    end
+end
 local function freshEntry(reset)
     if GetInstanceLockTimeRemaining then
         local ok,_,_,total,killed=pcall(GetInstanceLockTimeRemaining)
@@ -211,18 +230,42 @@ local function rememberDoor(map,x,y)
     table.insert(doors[map],{x=x,y=y})
 end
 
+local function captureDoor(r)
+    r.doorX,r.doorY=entrancePosition()
+    r.doorFloor=floorPosition()
+    rememberDoor(r.map,r.doorX,r.doorY)
+    if (r.doorX and r.doorFloor) or not GetUnitSpeed or GetUnitSpeed("player")~=0 then return end
+    -- Position APIs can become ready just after PLAYER_ENTERING_WORLD.
+    C_Timer.After(0.5,function()
+        if DungeonChromieSession~=r or r.outside or r.start or r.done or r.moved
+            or GetUnitSpeed("player")~=0 then return end
+        if not r.doorX then
+            r.doorX,r.doorY=entrancePosition()
+            rememberDoor(r.map,r.doorX,r.doorY)
+        end
+        if not r.doorFloor then r.doorFloor=floorPosition() end
+    end)
+end
+
+local entranceRadiusSquared=50^2
 function D.atEntrance(r)
     local x,y=entrancePosition()
     if r.loadedInside then
         if x then
             for _,door in ipairs((DungeonChromieDB.entrances or {})[r.map] or {}) do
-                if (x-door.x)^2+(y-door.y)^2<=30^2 then return true end
+                if (x-door.x)^2+(y-door.y)^2<=entranceRadiusSquared then return true end
             end
         end
         return false
     end
     if x and r.doorX then
-        return (x-r.doorX)^2+(y-r.doorY)^2<=30^2
+        return (x-r.doorX)^2+(y-r.doorY)^2<=entranceRadiusSquared
+    end
+    if r.doorFloor then
+        local pos=floorPosition()
+        if pos then
+            return pos.id==r.doorFloor.id and (pos.x-r.doorFloor.x)^2+(pos.y-r.doorFloor.y)^2<=entranceRadiusSquared
+        end
     end
     return not r.moved
 end
@@ -240,6 +283,8 @@ local function eligible(r)
         end
         return freshEntry(false)
     end
+    -- Boss progress may first become available after the portal loading screen.
+    r.fresh=freshEntry(r.fresh)
     return r.fresh
 end
 
@@ -335,8 +380,7 @@ local function zone()
             r.loadedInside=true
         end
         if crossed and not r.start then
-            r.doorX,r.doorY=entrancePosition()
-            rememberDoor(map,r.doorX,r.doorY)
+            captureDoor(r)
             if r.loadedInside then
                 r.loadedInside=false
                 r.fresh=freshEntry(reset)
@@ -353,10 +397,9 @@ local function zone()
     end
     specs,attempted,requested={},{},nil
     local choices=D.candidates(name,map)
-    local x,y=entrancePosition()
-    if crossed then rememberDoor(map,x,y) end
-    DungeonChromieSession={loadedInside=not crossed,partyStart=true,doorX=x,doorY=y,map=map,zone=name,members=party,splits={},unknown=#choices==0,
+    DungeonChromieSession={loadedInside=not crossed,partyStart=true,map=map,zone=name,members=party,splits={},unknown=#choices==0,
         enteredAt=now(),fresh=crossed and freshEntry(reset) or false}
+    if crossed then captureDoor(DungeonChromieSession) end
     encounters,bossUnits={},{}
     if #choices==1 then choose(choices[1].key) end
 end
