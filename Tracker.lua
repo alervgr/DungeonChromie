@@ -191,7 +191,7 @@ local function entrancePosition()
 end
 -- Keep floor-map positions in their own coordinate space. Outdoor portal
 -- pins and coordinates from a different floor cannot establish proximity.
-local function floorPosition()
+local function readFloorPosition()
     if not C_Map or not Enum or not Enum.UIMapType or not C_Map.GetBestMapForUnit
         or not C_Map.GetMapInfo or not C_Map.GetPlayerMapPosition
         or not C_Map.GetMapWorldSize then return end
@@ -208,6 +208,11 @@ local function floorPosition()
         return {id=id,x=x*w,y=y*h}
     end
 end
+local function floorPosition()
+    local ok,pos=pcall(readFloorPosition)
+    if ok then return pos end
+end
+
 -- Ordinary dungeons can report no lockout counters (0/0). Keep unknown
 -- distinct from both a confirmed clean instance and a confirmed boss kill.
 local function updateProgress(r)
@@ -248,45 +253,88 @@ local function captureFloor(r)
     end
 end
 
+local entranceRadius=50
+local entranceRadiusSquared=entranceRadius^2
+
+-- Keep a conservative estimate of travel while the map is loading or hidden.
+-- Waiting still costs nothing. Only a witnessed portal crossing starts a budget.
+local function movementSpeed()
+    if not GetUnitSpeed then return end
+    local ok,speed=pcall(GetUnitSpeed,"player")
+    if ok and not (issecretvalue and issecretvalue(speed)) and type(speed)=="number" then
+        return speed
+    end
+end
+
+-- Without speed data, allow up to five seconds of cumulative movement.
+local fallbackSpeed=entranceRadius/5
+local function trackMovement(r,event)
+    if r.loadedInside~=false or r.outside or r.start or r.done then return end
+    local speed=movementSpeed()
+    local time=GetTime()
+    if r.movingSince then
+        local elapsed=time-r.movingSince
+        if elapsed<0 then r.travel=nil end
+        if r.travel then
+            r.travel=r.travel+elapsed*math.max(7,r.lastSpeed or fallbackSpeed,speed or fallbackSpeed)
+        end
+    end
+    local moving=speed and speed>0 or (not speed and r.movingSince~=nil)
+    if event=="PLAYER_STARTED_MOVING" then moving=true end
+    if event=="PLAYER_STOPPED_MOVING" then moving=false end
+    if moving then r.moved=true end
+    r.movingSince=moving and time or nil
+    r.lastSpeed=speed
+end
+
 local function captureDoor(r)
+    r.moved=false
+    r.beyondDoor=nil
+    r.travel=0
+    r.movingSince=nil
     r.doorX,r.doorY=entrancePosition()
     captureFloor(r)
     rememberDoor(r.map,r.doorX,r.doorY)
-    if (r.doorX and r.doorFloor) or not GetUnitSpeed or GetUnitSpeed("player")~=0 then return end
-    -- Position APIs can become ready just after PLAYER_ENTERING_WORLD.
-    C_Timer.After(0.5,function()
+    trackMovement(r)
+    if (r.doorX and r.doorFloor) or r.moved or not GetUnitSpeed then return end
+    -- Never learn a new portal from a location reached after moving.
+    local function retry()
         if DungeonChromieSession~=r or r.outside or r.start or r.done or r.moved
-            or GetUnitSpeed("player")~=0 then return end
+            or movementSpeed()~=0 then return end
         if not r.doorX then
             r.doorX,r.doorY=entrancePosition()
             rememberDoor(r.map,r.doorX,r.doorY)
         end
         if not r.doorFloor then captureFloor(r) end
-    end)
+    end
+    for _,delay in ipairs({0.5,2,5}) do C_Timer.After(delay,retry) end
 end
 
-local entranceRadiusSquared=50^2
+C_Timer.NewTicker(0.3,function()
+    local r=DungeonChromieSession
+    if r and not r.start and not r.outside and not r.done then trackMovement(r) end
+end)
+
 function D.atEntrance(r)
+    if r.loadedInside and r.unknown then return false end
+    trackMovement(r)
     local x,y=entrancePosition()
-    if r.loadedInside then
-        if r.unknown then return false end
-        local doors=DungeonChromieDB.entrances
-        if x and doors and nearDoor(doors[r.map],x,y,nil,entranceRadiusSquared) then return true end
-        local floors=DungeonChromieDB.floorEntrances
-        if not floors or not floors[r.map] then return false end
-        local pos=floorPosition()
-        return pos~=nil and nearDoor(floors[r.map],pos.x,pos.y,pos.id,entranceRadiusSquared)
-    end
     if x and r.doorX then
-        return (x-r.doorX)^2+(y-r.doorY)^2<=entranceRadiusSquared
+        r.beyondDoor=(x-r.doorX)^2+(y-r.doorY)^2>entranceRadiusSquared
+        return not r.beyondDoor
     end
-    if r.doorFloor then
-        local pos=floorPosition()
-        if pos then
-            return pos.id==r.doorFloor.id and (pos.x-r.doorFloor.x)^2+(pos.y-r.doorFloor.y)^2<=entranceRadiusSquared
-        end
+    local pos=floorPosition()
+    if pos and r.doorFloor then
+        r.beyondDoor=pos.id~=r.doorFloor.id or (pos.x-r.doorFloor.x)^2+(pos.y-r.doorFloor.y)^2>entranceRadiusSquared
+        return not r.beyondDoor
     end
-    return not r.moved
+    local doors=DungeonChromieDB.entrances
+    local floors=DungeonChromieDB.floorEntrances
+    if x and doors and nearDoor(doors[r.map],x,y,nil,entranceRadiusSquared) then return true end
+    if pos and floors and nearDoor(floors[r.map],pos.x,pos.y,pos.id,entranceRadiusSquared) then return true end
+    if r.loadedInside~=false or r.beyondDoor then return false end
+    if r.movingSince and not r.lastSpeed then return false end
+    return not r.moved or (r.travel~=nil and r.travel<=entranceRadius)
 end
 
 local function progressBlock(r)
@@ -432,12 +480,11 @@ local function zone()
             -- A pending visit saved by 1.5.0 has no trusted portal provenance.
             r.loadedInside=not r.fresh
         end
-        if crossed and not r.start then
-            captureDoor(r)
-            r.loadedInside=false
-            r.moved=false
-        end
         r.outside=nil
+        if crossed and not r.start then
+            r.loadedInside=false
+            captureDoor(r)
+        end
         if not r.done and r.key then
             local best=D.board(r.key,r.route,r.signature)[1]
             if (r.target and r.target.id)~=(best and best.id) then r.delta=nil end
@@ -603,7 +650,7 @@ end
 for _,e in ipairs({"ADDON_LOADED","PLAYER_ENTERING_WORLD","ZONE_CHANGED_NEW_AREA","GROUP_ROSTER_UPDATE",
     "INSTANCE_ENCOUNTER_ENGAGE_UNIT","ENCOUNTER_START","ENCOUNTER_END","COMBAT_LOG_EVENT_UNFILTERED",
     "TRAIT_CONFIG_UPDATED","ACTIVE_PLAYER_SPECIALIZATION_CHANGED","PLAYER_TALENT_UPDATE",
-    "PLAYER_STARTED_MOVING","PLAYER_REGEN_DISABLED","UNIT_FLAGS","CHAT_MSG_SYSTEM","BOSS_KILL","INSPECT_READY","PLAYER_REGEN_ENABLED"}) do
+    "PLAYER_STARTED_MOVING","PLAYER_STOPPED_MOVING","PLAYER_REGEN_DISABLED","UNIT_FLAGS","CHAT_MSG_SYSTEM","BOSS_KILL","INSPECT_READY","PLAYER_REGEN_ENABLED"}) do
     if e~="COMBAT_LOG_EVENT_UNFILTERED" or CombatLogGetCurrentEventInfo then
         pcall(events.RegisterEvent,events,e)
     end
@@ -615,9 +662,9 @@ events:SetScript("OnEvent",function(_,event,...)
             DungeonChromieDB=DungeonChromieDB or {}
             DungeonChromieDB.partyRuns=DungeonChromieDB.partyRuns or {}
         end
-    elseif event=="PLAYER_STARTED_MOVING" then
+    elseif event=="PLAYER_STARTED_MOVING" or event=="PLAYER_STOPPED_MOVING" then
         local r=DungeonChromieSession
-        if r and not r.outside and not r.start then r.moved=true end
+        if r then trackMovement(r,event) end
     elseif event=="PLAYER_REGEN_DISABLED" or event=="UNIT_FLAGS" then
         local r=DungeonChromieSession
         local unit=...

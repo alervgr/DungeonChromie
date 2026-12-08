@@ -1,5 +1,11 @@
 # DungeonChromie
 
+## 1.6.1-beta1
+
+- Fixed an issue where taking a few steps inside a dungeon could force a fresh run into practice mode.
+- After detecting a portal crossing, DungeonChromie retries delayed position checks and uses saved entrance locations when available. If coordinates are hidden, it estimates up to 50 yards of travel from movement speed.
+- If speed is also unavailable, stop within five seconds of cumulative movement to start a ranked run. You can wait as long as needed while standing still.
+
 ## 1.6.0-beta1
 
 - Each of the 35 dungeons and wings now shows its recommended level range. If any party member starts above the maximum, the run is practice. Leveling up after the timer starts keeps the run eligible.

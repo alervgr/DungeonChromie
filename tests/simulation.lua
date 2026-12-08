@@ -836,3 +836,87 @@ do
     assert(D.canStartRanked(DungeonChromieSession))
 end
 print("OK: ranked portal without lockouts, known re-entry and named reset")
+
+-- Alcaz can hide both coordinate systems while the party gathers.
+do
+    env.map,env.name=2994,"Alcaz Prison"
+    env.level,env.partnerLevel=50,50
+    local speed=0
+    GetUnitSpeed=function() return speed end
+    UnitPosition=nil
+    C_Map=nil
+    local function walk(seconds)
+        speed=7
+        event("PLAYER_STARTED_MOVING")
+        env.clock=env.clock+seconds
+        speed=0
+        event("PLAYER_STOPPED_MOVING")
+    end
+    leave()
+    DungeonChromieSession=nil
+    enter()
+    walk(2)
+    env.clock=env.clock+600
+    tickers[.25]()
+    assert(startButton.caption.text==D.L.startRun)
+    D.startRun()
+    assert(DungeonChromieSession.fresh)
+    kill(3409,"Blazeroar",41)
+    assert(D.board("alcaz")[1].total==41)
+    leave()
+    DungeonChromieSession=nil
+    enter()
+    walk(4)
+    walk(4)
+    assert(D.startBlock(DungeonChromieSession)=="practiceEntrance")
+    -- Returning to a previously learned portal is verifiable once position returns.
+    UnitPosition=function() return 100,200 end
+    assert(D.canStartRanked(DungeonChromieSession))
+    event("PLAYER_REGEN_DISABLED")
+    assert(D.startBlock(DungeonChromieSession)=="practiceCombat")
+    UnitPosition=nil
+    loadInside()
+    assert(not D.atEntrance(DungeonChromieSession))
+    leave()
+    DungeonChromieSession=nil
+    enter()
+    after[#after-2]()
+    UnitPosition=function() return 400,400 end
+    after[#after-1]()
+    assert(DungeonChromieSession.doorX==400)
+    UnitPosition=function() return 451,400 end
+    assert(not D.atEntrance(DungeonChromieSession))
+    UnitPosition=nil
+    assert(not D.atEntrance(DungeonChromieSession))
+end
+print("OK: Alcaz short movement, stationary wait, cumulative travel, cached portal and delayed coordinates")
+
+-- With both speed and coordinates hidden, count only the moving intervals.
+do
+    GetUnitSpeed=function() error("unavailable") end
+    UnitPosition=nil
+    C_Map=nil
+    DungeonChromieSession=nil
+    nextVisit()
+    local function step(seconds)
+        event("PLAYER_STARTED_MOVING")
+        env.clock=env.clock+1
+        tickers[.3]()
+        env.clock=env.clock+seconds-1
+        event("PLAYER_STOPPED_MOVING")
+    end
+    step(2)
+    env.clock=env.clock+900
+    tickers[.25]()
+    assert(startButton.caption.text==D.L.startRun)
+    step(3)
+    assert(D.canStartRanked(DungeonChromieSession))
+    step(1)
+    assert(D.startBlock(DungeonChromieSession)=="practiceEntrance")
+    leave()
+    enter()
+    assert(D.canStartRanked(DungeonChromieSession))
+    event("PLAYER_REGEN_DISABLED")
+    assert(D.startBlock(DungeonChromieSession)=="practiceCombat")
+end
+print("OK: portal and movement events alone, regrouping, travel limit, re-entry and combat")
