@@ -38,16 +38,21 @@ C_Timer.NewTicker(0.18,function()
         or result==(codes.AddOnMessageLockdown or 11)) then return end
     table.remove(queue,1)
 end)
-function D.sendPartyStart(map,stamp,ranked)
+function D.sendPartyStart(map,stamp,ranked,pull)
     -- Bypass the history queue so the other timers start together.
     local ch=partyChannel()
     if ch and comm then
         local flag=ranked and 1 or 0
-        local ok,result=pcall(comm.SendAddonMessage,prefix,table.concat({"GO",map,stamp,flag},"\t"),ch)
+        local message=table.concat({"GO",map,stamp,flag},"\t")
+        if pull then message=message.."\tPULL" end
+        local ok,result=pcall(comm.SendAddonMessage,prefix,message,ch)
         if not ok or (result and result~=0) then
-            table.insert(queue,1,{ch,table.concat({"GO",map,stamp,flag},"\t")})
+            table.insert(queue,1,{ch,message})
         end
     end
+end
+function D.askForPull(r)
+    if GetNumSubgroupMembers()>0 then send(partyChannel(),"JOIN",r.map,r.enteredAt) end
 end
 function D.shareSpec()
     send(partyChannel(),"P",UnitGUID("player"),D.ownSpec())
@@ -157,13 +162,23 @@ local function receive(msg,ch,sender)
     if issecretvalue and (issecretvalue(sender) or issecretvalue(msg)) then return end
     if not sender or #msg>250 or (ch~="WHISPER" and ch~="GUILD" and ch~=partyChannel()) then return end
     local op,t,a,b,c,d,e,extra=strsplit("\t",msg)
-    if op=="GO" and ch==partyChannel() then
+    if (op=="GO" or op=="JOIN" or op=="ACTIVE") and ch==partyChannel() then
         for i=1,GetNumSubgroupMembers() do
             local unit="party"..i
             local name,realm=UnitFullName(unit)
             if not realm or realm=="" then realm=GetNormalizedRealmName and GetNormalizedRealmName() end
             if name and (sender==name or (realm and sender==name.."-"..realm)) then
-                D.receivePartyStart(tonumber(t),tonumber(a),b=="1",UnitGUID(unit))
+                local r=DungeonChromieSession
+                if op=="GO" then
+                    D.receivePartyStart(tonumber(t),tonumber(a),b=="1",UnitGUID(unit),c=="PULL")
+                elseif op=="JOIN" then
+                    if r and r.pull and r.start and not r.done and not r.outside and not r.changed
+                        and not r.lateJoin and r.map==tonumber(t) and tonumber(a) and r.start<=tonumber(a) then
+                        send(ch,"ACTIVE",r.map,r.start,r.fresh and 1 or 0,a,r.deaths,UnitGUID(unit))
+                    end
+                elseif e==UnitGUID("player") and integer(d,0,604800) and (b=="0" or b=="1") then
+                    D.joinPull(tonumber(t),integer(a,1,4294967295),b=="1",UnitGUID(unit),tonumber(c),tonumber(d))
+                end
                 return
             end
         end

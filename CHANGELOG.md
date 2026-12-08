@@ -1,5 +1,12 @@
 # DungeonChromie
 
+## 1.8.0-beta1
+
+- The timer starts automatically on the first attack between a dungeon enemy and a party member or pet, or when a boss encounter begins.
+- Missing party members no longer force an automatic start into practice mode. Manual starts still require everyone to gather.
+- Late arrivals can sync to the original start time. The full party earns credit for eligible runs, including the time spent waiting for teammates.
+- Fixed a temporary combat flag that could leave a dungeon stuck in practice mode after the group left combat.
+
 ## 1.7.0-beta1
 
 - Dungeon cards are sorted by fastest known ranked time. Dungeons without a ranked time follow in ascending order by minimum level.

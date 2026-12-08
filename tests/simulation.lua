@@ -2,6 +2,9 @@
 local frames,tickers,messages={}, {}, {}
 local env={clock=1000,map=289,name="Scholomance",kind="party",group=1,guild=true}
 local D={}
+function CombatLogGetCurrentEventInfo()
+    return env.clock,"SWING_DAMAGE",false,env.attacker,nil,nil,nil,env.victim
+end
 function GetServerTime() return env.clock end
 GetTime=GetServerTime
 function GetInstanceInfo() return env.name,env.kind,0,"",5,nil,nil,env.map end
@@ -118,7 +121,8 @@ for _,f in ipairs(frames) do
     if rawget(f,"caption") and f.caption.text==D.L.startRun then startButton=f end
 end
 assert(startButton and startButton:IsShown())
-kill(2801,"Gandling",30)
+-- A kill alone cannot start a retroactive run.
+event("BOSS_KILL",2801,"Gandling")
 event("GROUP_ROSTER_UPDATE")
 enter()
 assert(not DungeonChromieSession.start and DungeonChromieSession.done and #D.board("scholo")==0)
@@ -432,7 +436,7 @@ local function nextVisit()
 end
 nextVisit()
 local entry=DungeonChromieSession.enteredAt
-kill(2804,"Jandice",40)
+event("BOSS_KILL",2804,"Jandice")
 env.clock=entry+1440
 event("PLAYER_ENTERING_WORLD",false,true)
 D.startRun()
@@ -936,7 +940,76 @@ do
     leave()
     enter()
     assert(D.canStartRanked(DungeonChromieSession))
-    event("PLAYER_REGEN_DISABLED")
+    function UnitAffectingCombat(unit) return unit==env.fighting end
+    env.fighting="party1"
+    event("UNIT_FLAGS","party1")
     assert(D.startBlock(DungeonChromieSession)=="practiceCombat")
+    env.fighting=nil
+    event("UNIT_FLAGS","party1")
+    event("PLAYER_REGEN_DISABLED")
+    event("PLAYER_REGEN_ENABLED")
+    assert(D.canStartRanked(DungeonChromieSession))
+    env.attacker="Creature-0-0-0-0-123-1"
+    env.victim="Player-Stranger"
+    event("COMBAT_LOG_EVENT_UNFILTERED")
+    assert(D.canStartRanked(DungeonChromieSession))
+    assert(not DungeonChromieSession.start)
+    env.victim=env.attacker
+    env.attacker=UnitGUID("party1")
+    env.fighting="party1"
+    local stamp=env.clock
+    event("COMBAT_LOG_EVENT_UNFILTERED")
+    assert(DungeonChromieSession.start==stamp and DungeonChromieSession.fresh)
+    env.clock=stamp+1
+    event("COMBAT_LOG_EVENT_UNFILTERED")
+    D.startRun()
+    assert(DungeonChromieSession.start==stamp)
+    DungeonChromieSession=nil
+    nextVisit()
+    local remote=env.clock
+    event("CHAT_MSG_ADDON","DChromieParty1","GO\t"..env.map.."\t"..remote.."\t1\tPULL","PARTY","party1-Realm")
+    assert(DungeonChromieSession.start==remote and DungeonChromieSession.fresh)
+    env.clock=remote+1
+    event("COMBAT_LOG_EVENT_UNFILTERED")
+    assert(DungeonChromieSession.start==remote)
+    env.fighting=nil
+    DungeonChromieSession=nil
+    nextVisit()
+    env.far=true
+    D.startRun()
+    assert(not DungeonChromieSession.start)
+    env.attacker=UnitGUID("player")
+    event("COMBAT_LOG_EVENT_UNFILTERED")
+    local original=env.clock
+    assert(DungeonChromieSession.start==original and DungeonChromieSession.fresh)
+    DungeonChromieSession=nil
+    nextVisit()
+    local reply=table.concat({"ACTIVE",env.map,original,1,env.clock,2,UnitGUID("player")},"\t")
+    event("CHAT_MSG_ADDON","DChromieParty1",reply,"PARTY","party1-Realm")
+    assert(DungeonChromieSession.start==original and DungeonChromieSession.fresh)
+    assert(DungeonChromieSession.lateJoin and DungeonChromieSession.deaths==2)
+    env.far=false
+    D.startRun()
+    assert(DungeonChromieSession.start==original)
 end
 print("OK: portal and movement events alone, regrouping, travel limit, re-entry and combat")
+
+-- Three at the portal, two on their way. All five earn the original time.
+DungeonChromieSession=nil
+DungeonChromieDB.partyRuns={}
+env.size=4
+env.away={party3=true,party4=true}
+nextVisit()
+assert(D.partyPresent()==3)
+env.attacker=UnitGUID("party1")
+event("COMBAT_LOG_EVENT_UNFILTERED")
+local pulledAt=env.clock
+assert(DungeonChromieSession.fresh and DungeonChromieSession.start==pulledAt)
+env.clock=pulledAt+120
+env.away=nil
+event("GROUP_ROSTER_UPDATE")
+D.startRun()
+kill(3409,"Blazeroar",41)
+local result=assert(D.board("alcaz")[1])
+assert(result.total==161 and #result.members==5 and #D.scores()==5)
+print("OK: 3/5 first attack, late arrivals and full party scoring")
