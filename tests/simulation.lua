@@ -17,7 +17,7 @@ function UnitClass() return "Brujo","WARLOCK" end
 function GetGuildInfo() return env.guildName end
 env.guildName="Guardianes"
 RAID_CLASS_COLORS={WARLOCK={r=.53,g=.53,b=.93}}
-function UnitLevel() return 55 end
+function UnitLevel(unit) return unit=="party1" and env.partnerLevel or env.level or 15 end
 function UnitRace() return "Gnomo" end
 function GetNumSubgroupMembers() return env.size or (env.group>0 and 1 or 0) end
 function CheckInteractDistance(unit) return not env.far and not (env.away and env.away[unit]) end
@@ -201,7 +201,7 @@ for page=1,6 do
     end
     cards[1]:OnMouseWheel(-1)
 end
-assert(cards[4].key=="scholo" and cards[4].time.text==D.L.record.."  1:20")
+assert(cards[4].key=="scholo" and cards[4].time.text=="58–60   ·   "..D.L.record.."  1:20")
 cards[4]:OnClick()
 assert(D.selected=="scholo" and visibleText(D.byKey.scholo.name))
 
@@ -348,7 +348,7 @@ print("OK: 70 runs, 35 independent leaderboards, fastest time across different g
 
 -- Both BRD boards use the original run ID. Prove coverage from encounter or NPC splits.
 local brdRuns={}
-local member={guid="Player-Tester",name="Tester"}
+local member={guid="Player-Tester",name="Tester",level=55}
 local direct={id="direct",key="brd",total=3600,members={member},splits={{id="e245"}}}
 local complete={id="complete",key="brd",total=7020,members={member},splits={}}
 for id=227,245 do complete.splits[#complete.splits+1]={id="e"..id} end
@@ -527,7 +527,7 @@ print("OK: 3/5, summoning, 4/5, buffs, shared leader start, entrance guard and g
 DungeonChromieDB.partyRuns={}
 local function addTime(group,seconds,boss)
     local run=attempt(group.."-"..seconds..boss,seconds,{"e"..boss,"e2801"})
-    run.members={{guid=group,name=group},{guid="healer",name="Healer"}}
+    run.members={{guid=group,name=group,level=55},{guid="healer",name="Healer",level=55}}
     if seconds%2==0 then run.members[1],run.members[2]=run.members[2],run.members[1] end
     D.save(run)
     return D.routeSignature(run)
@@ -641,7 +641,7 @@ DungeonChromieSession.loadedInside=nil
 enter()
 assert(DungeonChromieSession.loadedInside and not D.canStartRanked(DungeonChromieSession))
 loadInside()
-assert(startButton.caption.text==D.L.practice)
+assert(startButton.caption.text==D.L.practiceShort)
 D.startRun()
 assert(not DungeonChromieSession.fresh)
 px=100
@@ -652,13 +652,13 @@ assert(not DungeonChromieSession.fresh)
 env.defeated=0
 env.bossCount=0
 loadInside()
-assert(startButton.caption.text==D.L.practice)
+assert(startButton.caption.text==D.L.practiceShort)
 env.bossCount=5
 tickers[.25]()
 assert(startButton.caption.text==D.L.startRun)
 UnitPosition=nil
 loadInside()
-assert(startButton.caption.text==D.L.practice)
+assert(startButton.caption.text==D.L.practiceShort)
 D.receivePartyStart(2994,env.clock,true,"Player-1-A")
 assert(DungeonChromieSession.fresh)
 print("OK: ranked inside start, entrance evidence, boss progress and nearby shared start")
@@ -678,7 +678,9 @@ leave()
 DungeonChromieSession=nil
 env.bossCount=0
 enter()
-assert(not D.canStartRanked(DungeonChromieSession))
+assert(D.canStartRanked(DungeonChromieSession))
+tickers[.25]()
+assert(startButton.caption.text==D.L.startRun)
 event("PLAYER_STARTED_MOVING")
 floorX=0.51
 env.bossCount=5
@@ -692,9 +694,28 @@ assert(not D.canStartRanked(DungeonChromieSession))
 floorX=0.51
 env.defeated=1
 assert(not D.canStartRanked(DungeonChromieSession))
-env.defeated=0
+env.defeated,env.bossCount=0,0
+tickers[.25]()
+assert(startButton.caption.text==D.L.practiceShort and hudField(D.L.practiceBossKilled,"text"))
+D.receivePartyStart(2994,env.clock,true,"Player-1-A")
+assert(not DungeonChromieSession.fresh and DungeonChromieSession.practiceReason=="practiceBossKilled")
+
+-- A fresh portal crossing can start even when the game never supplies a
+-- lockout count. A cold login still needs evidence from the game or party.
+leave()
+DungeonChromieSession=nil
+enter()
 D.startRun()
+assert(DungeonChromieSession.fresh and not DungeonChromieSession.practiceReason)
+loadInside()
+assert(D.startBlock(DungeonChromieSession)=="practiceProgressUnknown")
+D.receivePartyStart(2994,env.clock,true,"Player-1-A")
 assert(DungeonChromieSession.fresh)
+loadInside()
+event("PLAYER_REGEN_DISABLED")
+D.receivePartyStart(2994,env.clock,true,"Player-1-A")
+assert(not DungeonChromieSession.fresh and DungeonChromieSession.practiceReason=="practiceCombat")
+env.bossCount=5
 print("OK: delayed boss progress and floor-specific entrance distance")
 
 -- Coordinates arrive just after the loading screen. Only a player who stayed
@@ -718,3 +739,100 @@ event("PLAYER_STARTED_MOVING")
 retry()
 assert(not DungeonChromieSession.doorX)
 print("OK: delayed doorway position and movement before retry")
+
+for _,d in ipairs(D.catalog) do
+    assert(d.minLevel>0 and d.maxLevel>=d.minLevel and d.maxLevel<=60)
+    assert(D.levelRanked({key=d.key,members={{level=1},{level=d.maxLevel}}}))
+    assert(not D.levelRanked({key=d.key,members={{level=1},{level=d.maxLevel+1}}}))
+end
+DungeonChromieDB.partyRuns={}
+env.map,env.name=34,"The Stockade"
+env.partnerLevel=50
+nextVisit()
+tickers[.25]()
+assert(startButton.caption.text==D.L.practiceShort)
+assert(D.levelNotice(DungeonChromieSession)==D.L.levelPractice:format(50,32))
+D.startRun()
+env.partnerLevel=32
+kill(2760,"Thredd",20)
+assert(not next(DungeonChromieDB.partyRuns))
+nextVisit()
+D.startRun()
+env.partnerLevel=33
+kill(2760,"Thredd",40)
+assert(#D.board("stock")==1 and D.board("stock")[1].total==40)
+local stock=D.board("stock")[1]
+local route=D.routeSignature(stock)
+for i=1,5 do
+    D.save({key="stock",id="carry"..i,total=i,members={{guid="X"..i,level=60}},splits=stock.splits})
+end
+D.save({key="stock",id="unknown",total=2,members={{guid="X",level=0}},splits=stock.splits})
+assert(#D.boardFrom(DungeonChromieDB.partyRuns,"stock",nil,nil,true)==6)
+assert(D.board("stock")[1]==stock and #D.scores()==#stock.members)
+assert(D.scoreTarget("stock",nil,route)==1200)
+env.map,env.name,env.partnerLevel=189,"Scarlet Monastery",42
+nextVisit()
+D.startRun()
+assert(not DungeonChromieSession.key)
+kill(447,"Doan",22)
+assert(#D.board("smlib")==0)
+nextVisit()
+D.chooseWing("smlib")
+D.startRun()
+kill(448,"Herod",23)
+D.confirmWing()
+assert(#D.board("smarm")==1)
+print("OK: all level caps, live and historic carries, frozen levels, corrected wing")
+
+-- A saved interior floor fixes a later login at that same entrance,
+-- even when UnitPosition is unavailable on both visits.
+do
+    leave()
+    DungeonChromieSession=nil
+    env.map,env.name,env.partnerLevel=2994,"Alcaz Prison",32
+    UnitPosition=nil
+    local floorID,floorX=100,0.5
+    C_Map={
+        GetBestMapForUnit=function() return floorID end,
+        GetMapInfo=function() return {mapType=Enum.UIMapType.Dungeon} end,
+        GetPlayerMapPosition=function() return {GetXY=function() return floorX,0.5 end} end,
+        GetMapWorldSize=function() return 1000,800 end,
+    }
+    enter()
+    floorX=0.55
+    loadInside()
+    assert(D.atEntrance(DungeonChromieSession))
+    floorX=0.551
+    assert(not D.atEntrance(DungeonChromieSession))
+    floorID,floorX=101,0.5
+    assert(not D.atEntrance(DungeonChromieSession))
+    floorID=100
+    env.map,env.name=34,"The Stockade"
+    loadInside()
+    assert(not D.atEntrance(DungeonChromieSession))
+    C_Map=nil
+end
+print("OK: floor-only entrance on login, exact radius, floor and instance isolation")
+
+-- Some normal dungeons never provide a lockout API. New witnessed entry,
+-- returning to the completed copy, and a named reset must stay distinct.
+do
+    GetInstanceLockTimeRemaining=nil
+    leave()
+    DungeonChromieSession=nil
+    env.map,env.name,env.partnerLevel=289,"Scholomance",32
+    enter()
+    tickers[.25]()
+    assert(startButton.caption.text==D.L.startRun)
+    D.startRun()
+    kill(2801,"Gandling",35)
+    nextVisit()
+    assert(D.startBlock(DungeonChromieSession)=="practiceProgressUnknown")
+    D.receivePartyStart(289,env.clock,true,"Player-1-A")
+    assert(not DungeonChromieSession.fresh)
+    leave()
+    event("CHAT_MSG_SYSTEM","Scholomance reset")
+    enter()
+    assert(D.canStartRanked(DungeonChromieSession))
+end
+print("OK: ranked portal without lockouts, known re-entry and named reset")

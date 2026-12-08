@@ -1,5 +1,12 @@
 # DungeonChromie
 
+## 1.6.0-beta1
+
+- Each of the 35 dungeons and wings now shows its recommended level range. If any party member starts above the maximum, the run is practice. Leveling up after the timer starts keeps the run eligible.
+- Previously saved runs with over-level or unknown-level members remain available in history. Only eligible runs count toward records, route targets and individual scores.
+- When a normal dungeon reports no boss count, a group can start a ranked run near the portal if DungeonChromie observed the entry. Known boss kills and combat before the start still block ranking.
+- The timer shows the reason for practice before and during the run. Loading inside a dungeon can now use a saved entrance position on the same floor to verify the start.
+
 ## 1.5.2-beta1
 
 - You can now start a ranked run within 50 yards of the dungeon entrance while your party gathers.
@@ -16,7 +23,7 @@
 - Start the timer on shared maps without choosing a wing. The final boss identifies the wing. If you selected another wing, you can confirm the correction and keep the time of the kill.
 - See the final boss before starting and when hovering over the wing selection button.
 - A roster change now shows an unranked notice during the run. Boss splits match equivalent encounter and creature IDs across client languages.
-- Reduced the minimap button from 31 to 24 UI units to fit alongside other addon icons.
+- Reduced the minimap button from 31 to 24 UI units to fit the minimap.
 
 ## 1.4.0-beta1
 

@@ -56,10 +56,10 @@ local function routeSignature(run)
     return table.concat(ids,",")
 end
 D.routeSignature=routeSignature
-function D.boardFrom(runs,key,route,signature)
+function D.boardFrom(runs,key,route,signature,unranked)
     local list = {}
     for _, r in pairs(runs) do
-        if r.key == key and (route~="full" or D.isFullBRD(r)) and
+        if r.key == key and D.levelRanked(r)==(not unranked) and (route~="full" or D.isFullBRD(r)) and
             (not signature or routeSignature(r)==signature) then list[#list+1] = r end
     end
     table.sort(list, function(a,b)
@@ -86,7 +86,7 @@ local function calibration(runs)
     local samples,targets={},{}
     for _,run in pairs(runs) do
         local signature=routeSignature(run)
-        if signature then
+        if signature and D.levelRanked(run) then
             local bucket=run.key..":"..signature
             local groups=samples[bucket] or {}
             samples[bucket]=groups
@@ -141,17 +141,19 @@ function D.scoresFrom(runs)
     local players = {}
     local targets=targetsFor(runs)
     for _, r in pairs(runs) do
-        local reference=target(r.key,D.isFullBRD(r) and "full" or nil,routeSignature(r),targets)
-        local score=points(r.total,reference)
-        for _, m in ipairs(r.members) do
-            local p = players[m.guid] or {name=m.name, best={}, points=0, guid=m.guid}
-            p.class=p.class or m.class
-            local old = p.best[r.key] or 0
-            if score > old then
-                p.points = p.points + score - old
-                p.best[r.key] = score
+        if D.levelRanked(r) then
+            local reference=target(r.key,D.isFullBRD(r) and "full" or nil,routeSignature(r),targets)
+            local score=points(r.total,reference)
+            for _, m in ipairs(r.members) do
+                local p = players[m.guid] or {name=m.name, best={}, points=0, guid=m.guid}
+                p.class=p.class or m.class
+                local old = p.best[r.key] or 0
+                if score > old then
+                    p.points = p.points + score - old
+                    p.best[r.key] = score
+                end
+                players[m.guid] = p
             end
-            players[m.guid] = p
         end
     end
     local list = {}
@@ -177,7 +179,7 @@ function D.save(r)
     DungeonChromieDB.partyRuns[r.id] = r
     cachedTargets=nil
     local live=DungeonChromieSession
-    if live and not live.done and live.key==r.key and
+    if live and D.levelRanked(r) and not live.done and live.key==r.key and
         (live.route~="full" or D.isFullBRD(r)) and
         (not live.signature or routeSignature(r)==live.signature) and (not live.target or r.total<live.target.total) then
         live.target=r

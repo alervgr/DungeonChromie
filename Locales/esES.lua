@@ -104,3 +104,12 @@ D.finishBosses = {
     scholo="Maestro oscuro Gandling",
     terr="Nanaya",
 }
+L.levelPractice = "Práctica · nivel %d supera el máximo %d"
+L.levelMissing = "Práctica · nivel de grupo desconocido"
+L.levelHistory = "Sin clasificar"
+L.practiceShort = "Práctica"
+L.practiceBossKilled = "Práctica · ya se derrotó a un jefe"
+L.practiceProgressUnknown = "Práctica · progreso de jefes desconocido"
+L.practiceCombat = "Práctica · hubo combate antes del inicio"
+L.practiceEntrance = "Práctica · posición en la entrada sin verificar"
+L.practicePartyStart = "Práctica · el grupo inició en práctica"

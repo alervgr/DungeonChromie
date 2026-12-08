@@ -208,31 +208,49 @@ local function floorPosition()
         return {id=id,x=x*w,y=y*h}
     end
 end
-local function freshEntry(reset)
-    if GetInstanceLockTimeRemaining then
-        local ok,_,_,total,killed=pcall(GetInstanceLockTimeRemaining)
-        if ok and type(killed)=="number" and type(total)=="number" and total>0 then
-            return killed==0
-        end
+-- Ordinary dungeons can report no lockout counters (0/0). Keep unknown
+-- distinct from both a confirmed clean instance and a confirmed boss kill.
+local function updateProgress(r)
+    if not GetInstanceLockTimeRemaining then return end
+    local ok,_,_,total,killed=pcall(GetInstanceLockTimeRemaining)
+    if not ok or (issecretvalue and (issecretvalue(total) or issecretvalue(killed))) then return end
+    if type(killed)=="number" and killed>0 then
+        r.bossKilled=true
+    elseif killed==0 and type(total)=="number" and total>0 then
+        r.cleanProgress=true
     end
-    return reset
 end
 
--- Only an observed portal crossing supplies a trusted entrance position.
-local function rememberDoor(map,x,y)
-    if not map or not x then return end
-    local doors=DungeonChromieDB.entrances or {}
-    DungeonChromieDB.entrances=doors
-    doors[map]=doors[map] or {}
-    for _,door in ipairs(doors[map]) do
-        if (x-door.x)^2+(y-door.y)^2<=10^2 then return end
+-- Floor coordinates use a separate cache from world coordinates. Older
+-- versions saved world entrances as {x, y} records with named fields.
+local function nearDoor(doors,x,y,floorID,radiusSquared)
+    for _,door in ipairs(doors or {}) do
+        if door.id==floorID and (x-door.x)^2+(y-door.y)^2<=radiusSquared then return true end
     end
-    table.insert(doors[map],{x=x,y=y})
+    return false
+end
+
+local function rememberDoor(map,x,y,floorID)
+    if not map or not x then return end
+    local field=floorID and "floorEntrances" or "entrances"
+    local doors=DungeonChromieDB[field] or {}
+    DungeonChromieDB[field]=doors
+    doors[map]=doors[map] or {}
+    if not nearDoor(doors[map],x,y,floorID,10^2) then
+        table.insert(doors[map],{id=floorID,x=x,y=y})
+    end
+end
+
+local function captureFloor(r)
+    r.doorFloor=floorPosition()
+    if r.doorFloor and not r.unknown then
+        rememberDoor(r.map,r.doorFloor.x,r.doorFloor.y,r.doorFloor.id)
+    end
 end
 
 local function captureDoor(r)
     r.doorX,r.doorY=entrancePosition()
-    r.doorFloor=floorPosition()
+    captureFloor(r)
     rememberDoor(r.map,r.doorX,r.doorY)
     if (r.doorX and r.doorFloor) or not GetUnitSpeed or GetUnitSpeed("player")~=0 then return end
     -- Position APIs can become ready just after PLAYER_ENTERING_WORLD.
@@ -243,7 +261,7 @@ local function captureDoor(r)
             r.doorX,r.doorY=entrancePosition()
             rememberDoor(r.map,r.doorX,r.doorY)
         end
-        if not r.doorFloor then r.doorFloor=floorPosition() end
+        if not r.doorFloor then captureFloor(r) end
     end)
 end
 
@@ -251,12 +269,13 @@ local entranceRadiusSquared=50^2
 function D.atEntrance(r)
     local x,y=entrancePosition()
     if r.loadedInside then
-        if x then
-            for _,door in ipairs((DungeonChromieDB.entrances or {})[r.map] or {}) do
-                if (x-door.x)^2+(y-door.y)^2<=entranceRadiusSquared then return true end
-            end
-        end
-        return false
+        if r.unknown then return false end
+        local doors=DungeonChromieDB.entrances
+        if x and doors and nearDoor(doors[r.map],x,y,nil,entranceRadiusSquared) then return true end
+        local floors=DungeonChromieDB.floorEntrances
+        if not floors or not floors[r.map] then return false end
+        local pos=floorPosition()
+        return pos~=nil and nearDoor(floors[r.map],pos.x,pos.y,pos.id,entranceRadiusSquared)
     end
     if x and r.doorX then
         return (x-r.doorX)^2+(y-r.doorY)^2<=entranceRadiusSquared
@@ -270,35 +289,67 @@ function D.atEntrance(r)
     return not r.moved
 end
 
-local function eligible(r)
-    if r.earlyFight or #r.splits>0 then return false end
-    if r.loadedInside then
-        if UnitAffectingCombat then
-            for i=0,GetNumSubgroupMembers() do
-                if UnitAffectingCombat(i==0 and "player" or "party"..i) then
-                    r.earlyFight=true
-                    return false
-                end
+local function progressBlock(r)
+    updateProgress(r)
+    if r.bossKilled or #r.splits>0 then return "practiceBossKilled" end
+    if not r.earlyFight and UnitAffectingCombat then
+        for i=0,GetNumSubgroupMembers() do
+            local unit=i==0 and "player" or "party"..i
+            if (i==0 or CheckInteractDistance(unit,4)) and UnitAffectingCombat(unit) then
+                r.earlyFight=true
+                break
             end
         end
-        return freshEntry(false)
     end
-    -- Boss progress may first become available after the portal loading screen.
-    r.fresh=freshEntry(r.fresh)
-    return r.fresh
+    if r.earlyFight then return "practiceCombat" end
+    if not r.cleanProgress and (r.loadedInside~=false or r.needsProgress or r.unknown) then
+        return "practiceProgressUnknown"
+    end
+end
+
+function D.startBlock(r)
+    local reason=progressBlock(r)
+    if reason then return reason end
+    if not D.atEntrance(r) then return "practiceEntrance" end
 end
 
 function D.canStartRanked(r)
-    return D.atEntrance(r) and eligible(r)
+    return D.startBlock(r)==nil
 end
 
-local function begin(r,stamp,ranked)
+-- Freeze the roster at the click; a later wing correction reuses the same levels.
+function D.levelNotice(r)
+    local cap=D.levelCap(r.key,r.map)
+    if not cap then return end
+    local level
+    if r.start then
+        level=D.highestLevel(r.members)
+    else
+        level=0
+        for i=0,GetNumSubgroupMembers() do
+            local current=UnitLevel(i==0 and "player" or "party"..i)
+            if not current or current<1 then return D.L.levelMissing end
+            level=math.max(level,current)
+        end
+    end
+    if level==0 then return D.L.levelMissing end
+    if level>cap then return D.L.levelPractice:format(level,cap) end
+end
+
+local function begin(r,stamp,ranked,fromParty)
+    local reason=progressBlock(r)
+    -- Accept a nearby starter's entrance evidence on a freshly loaded client.
+    r.startEligible=not reason or (reason=="practiceProgressUnknown" and not r.needsProgress and not r.unknown)
+    if fromParty and ranked and r.startEligible then reason=nil end
+    if not reason and not fromParty and not D.atEntrance(r) then reason="practiceEntrance" end
+    if not reason and not ranked then reason="practicePartyStart" end
+    r.practiceReason=reason
     r.start=stamp
     r.members=members()
-    r.startEligible=eligible(r)
-    r.fresh=ranked and r.startEligible
+    r.fresh=not reason
     r.splits={}
-    if not r.fresh then D.say(L.practice) end
+    local notice=D.levelNotice(r)
+    if notice or not r.fresh then D.say(notice or L[r.practiceReason] or L.practice) end
     if r.key then
         r.target=D.board(r.key,r.route,r.signature)[1]
         D.requestRecord(r.key,r.target,r.route,r.signature)
@@ -321,9 +372,8 @@ function D.startRun()
     if kind~="party" or IsInRaid() or name~=r.zone or map~=r.map then return end
     local present,total=D.partyPresent()
     if present~=total then return end
-    local ranked=D.canStartRanked(r)
     local stamp=now()
-    begin(r,stamp,ranked)
+    begin(r,stamp,true,false)
     if total>1 then
         r.announcer=UnitGUID("player")
         D.sendPartyStart(map,stamp,r.fresh)
@@ -347,15 +397,18 @@ function D.receivePartyStart(map,stamp,ranked,senderGUID)
             for _,split in ipairs(r.splits) do split.at=split.at+offset end
             if r.delta then r.delta=r.delta+offset end
             r.fresh=r.startEligible and ranked
+            if r.fresh then r.practiceReason=nil
+            elseif r.startEligible then r.practiceReason="practicePartyStart" end
         elseif stamp==r.start and not ranked then
             r.fresh=false
+            r.practiceReason=r.practiceReason or "practicePartyStart"
         end
         return
     end
     local present,total=D.partyPresent()
     if present==total then
         r.announcer=senderGUID
-        begin(r,stamp,ranked)
+        begin(r,stamp,ranked,true)
     end
 end
 local function zone()
@@ -375,16 +428,13 @@ local function zone()
     resetMessages={}
     if not reset and r and r.enteredAt and r.map==map and r.zone==name and
         (not r.outside or (not r.done and now()-r.outside<1800)) then
-        if r.loadedInside==nil and not r.start and not r.done and not r.fresh then
+        if r.loadedInside==nil and not r.start and not r.done then
             -- A pending visit saved by 1.5.0 has no trusted portal provenance.
-            r.loadedInside=true
+            r.loadedInside=not r.fresh
         end
         if crossed and not r.start then
             captureDoor(r)
-            if r.loadedInside then
-                r.loadedInside=false
-                r.fresh=freshEntry(reset)
-            end
+            r.loadedInside=false
             r.moved=false
         end
         r.outside=nil
@@ -397,8 +447,15 @@ local function zone()
     end
     specs,attempted,requested={},{},nil
     local choices=D.candidates(name,map)
+    -- Re-entering the same map after a known partial or completed visit
+    -- needs a reset or a clean count before it can qualify again.
+    local previousProgress=r and r.map==map and (r.done or r.bossKilled or r.earlyFight or
+        (r.needsProgress and not r.cleanProgress) or #r.splits>0)
     DungeonChromieSession={loadedInside=not crossed,partyStart=true,map=map,zone=name,members=party,splits={},unknown=#choices==0,
-        enteredAt=now(),fresh=crossed and freshEntry(reset) or false}
+        enteredAt=now(),cleanProgress=reset or nil,
+        needsProgress=not reset and previousProgress or nil}
+    local visit=DungeonChromieSession
+    visit.fresh=crossed and not progressBlock(visit) or false
     if crossed then captureDoor(DungeonChromieSession) end
     encounters,bossUnits={},{}
     if #choices==1 then choose(choices[1].key) end
@@ -415,7 +472,8 @@ local function finish()
         announceStart(r)
         D.announceParty("finish",L.completed:format(D.byKey[r.key].name,D.clock(last.at)))
     end
-    if not r.fresh then D.say(L.practice) return end
+    local notice=D.levelNotice(r)
+    if notice or not r.fresh then D.say(notice or L[r.practiceReason] or L.practice) return end
     if #r.members<2 or r.changed or groupKey(members())~=groupKey(r.members) then
         D.say(L.unranked)
         return

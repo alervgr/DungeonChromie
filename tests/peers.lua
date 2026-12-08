@@ -4,7 +4,7 @@ local function newClient(name)
     local c={name=name, ticks={}, sentRuns=0}
     clients[name]=c
     local env=setmetatable({},{__index=_G})
-    local D={byKey={scholo=true}}
+    local D={}
     env.DungeonChromieDB={partyRuns={}}
     c.D,c.env=D,env
     env.LE_PARTY_CATEGORY_INSTANCE=2
@@ -38,7 +38,7 @@ local function newClient(name)
             end
         end
     end}
-    for _,file in ipairs({"BossPortraits","Records","Sharing"}) do
+    for _,file in ipairs({"Catalog","BossPortraits","Records","Sharing"}) do
         setfenv(assert(loadfile(file..".lua")),env)("DungeonChromie",D)
     end
     return c
