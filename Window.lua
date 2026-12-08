@@ -556,6 +556,8 @@ dismiss:SetScript("OnClick",function()
     if r and not r.start then r.hidePrompt=true; hud:Hide() end
 end)
 local status=label(hud,"GameFontHighlightSmall",12,-58)
+status:SetWidth(261)
+status:SetWordWrap(true)
 local correction=button(hud,"",12,-115,260,D.confirmWing)
 local shownSplit
 C_Timer.NewTicker(.25,function()
@@ -564,14 +566,21 @@ C_Timer.NewTicker(.25,function()
     if not r or r.outside then return end
     zone:SetText(r.key=="brd" and (r.route=="full" and L.fullBRD or L.emperorRoute) or (r.key and D.byKey[r.key].name or r.zone))
     local pending=r.start==nil
-    local levelNotice=D.levelNotice(r)
+    local notice=D.levelNotice(r)
     if pending then
         local present,total=D.partyPresent()
         local ready=present==total
-        local caption=not levelNotice and D.canStartRanked(r) and L.startRun or L.practice
-        if not ready then caption=L.waitParty:format(present,total) end
-        start.caption:SetText(caption)
+        if ready then
+            local block=D.startBlock(r)
+            notice=notice or L[block]
+            start.caption:SetText(notice and L.practiceShort or L.startRun)
+        else
+            notice=nil
+            start.caption:SetText(L.waitParty:format(present,total))
+        end
         start:SetEnabled(ready)
+    else
+        notice=notice or L[r.practiceReason] or (r.changed and L.groupChanged)
     end
     start:SetShown(pending)
     dismiss:SetShown(pending)
@@ -579,7 +588,7 @@ C_Timer.NewTicker(.25,function()
     target:SetShown(not pending)
     bossName:SetShown(not pending)
     delta:SetShown(not pending)
-    status:SetShown(pending or r.changed or levelNotice~=nil)
+    status:SetShown(pending or notice~=nil)
     correction:SetShown(r.wingFinish~=nil and not r.done and not pending)
     if r.wingFinish then
         correction.caption:SetText(L.correctWing:format(D.byKey[r.wingFinish.key].name))
@@ -587,10 +596,10 @@ C_Timer.NewTicker(.25,function()
     if pending then
         status:ClearAllPoints()
         status:SetPoint("TOPLEFT",12,-58)
-        status:SetText(levelNotice or r.key and L.objective:format(D.finishBosses[r.key]) or
+        status:SetText(notice or r.key and L.objective:format(D.finishBosses[r.key]) or
             (r.unknown and L.pickWing or L.autoWing))
         bossFace:Hide()
-        hud:SetHeight(82)
+        hud:SetHeight(68+(status:GetStringHeight() or 14))
         return
     end
     local last=r.splits[#r.splits]
@@ -609,11 +618,11 @@ C_Timer.NewTicker(.25,function()
     end
     bossFace:SetShown(last~=nil)
     local height=last and 111 or 77
-    if levelNotice or r.changed then
+    if notice then
         status:ClearAllPoints()
         status:SetPoint("TOPLEFT",12,-height)
-        status:SetText(levelNotice or L.groupChanged)
-        height=height+20
+        status:SetText(notice)
+        height=height+8+(status:GetStringHeight() or 14)
     end
     if r.wingFinish and not r.done then
         correction:ClearAllPoints()

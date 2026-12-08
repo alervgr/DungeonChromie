@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- A normal dungeon that reports no boss count can qualify when the addon witnessed entry and the group starts near the portal. Known kills and pre-start combat still disqualify the attempt.
+- The timer explains why a run is practice. Saved interior floor positions can verify an entrance after loading the addon inside the dungeon.
+
 - Ranked groups must meet the maximum level shown for each dungeon or wing. Levels are recorded at the start, so leveling up during a run keeps the attempt eligible.
 - Previously saved runs with over-level or unknown-level members remain in the history as unranked and are excluded from records, route targets and individual scores.
 

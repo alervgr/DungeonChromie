@@ -641,7 +641,7 @@ DungeonChromieSession.loadedInside=nil
 enter()
 assert(DungeonChromieSession.loadedInside and not D.canStartRanked(DungeonChromieSession))
 loadInside()
-assert(startButton.caption.text==D.L.practice)
+assert(startButton.caption.text==D.L.practiceShort)
 D.startRun()
 assert(not DungeonChromieSession.fresh)
 px=100
@@ -652,13 +652,13 @@ assert(not DungeonChromieSession.fresh)
 env.defeated=0
 env.bossCount=0
 loadInside()
-assert(startButton.caption.text==D.L.practice)
+assert(startButton.caption.text==D.L.practiceShort)
 env.bossCount=5
 tickers[.25]()
 assert(startButton.caption.text==D.L.startRun)
 UnitPosition=nil
 loadInside()
-assert(startButton.caption.text==D.L.practice)
+assert(startButton.caption.text==D.L.practiceShort)
 D.receivePartyStart(2994,env.clock,true,"Player-1-A")
 assert(DungeonChromieSession.fresh)
 print("OK: ranked inside start, entrance evidence, boss progress and nearby shared start")
@@ -678,7 +678,9 @@ leave()
 DungeonChromieSession=nil
 env.bossCount=0
 enter()
-assert(not D.canStartRanked(DungeonChromieSession))
+assert(D.canStartRanked(DungeonChromieSession))
+tickers[.25]()
+assert(startButton.caption.text==D.L.startRun)
 event("PLAYER_STARTED_MOVING")
 floorX=0.51
 env.bossCount=5
@@ -692,9 +694,28 @@ assert(not D.canStartRanked(DungeonChromieSession))
 floorX=0.51
 env.defeated=1
 assert(not D.canStartRanked(DungeonChromieSession))
-env.defeated=0
+env.defeated,env.bossCount=0,0
+tickers[.25]()
+assert(startButton.caption.text==D.L.practiceShort and hudField(D.L.practiceBossKilled,"text"))
+D.receivePartyStart(2994,env.clock,true,"Player-1-A")
+assert(not DungeonChromieSession.fresh and DungeonChromieSession.practiceReason=="practiceBossKilled")
+
+-- A fresh portal crossing can start even when the game never supplies a
+-- lockout count. A cold login still needs evidence from the game or party.
+leave()
+DungeonChromieSession=nil
+enter()
 D.startRun()
+assert(DungeonChromieSession.fresh and not DungeonChromieSession.practiceReason)
+loadInside()
+assert(D.startBlock(DungeonChromieSession)=="practiceProgressUnknown")
+D.receivePartyStart(2994,env.clock,true,"Player-1-A")
 assert(DungeonChromieSession.fresh)
+loadInside()
+event("PLAYER_REGEN_DISABLED")
+D.receivePartyStart(2994,env.clock,true,"Player-1-A")
+assert(not DungeonChromieSession.fresh and DungeonChromieSession.practiceReason=="practiceCombat")
+env.bossCount=5
 print("OK: delayed boss progress and floor-specific entrance distance")
 
 -- Coordinates arrive just after the loading screen. Only a player who stayed
@@ -729,7 +750,7 @@ env.map,env.name=34,"The Stockade"
 env.partnerLevel=50
 nextVisit()
 tickers[.25]()
-assert(startButton.caption.text==D.L.practice)
+assert(startButton.caption.text==D.L.practiceShort)
 assert(D.levelNotice(DungeonChromieSession)==D.L.levelPractice:format(50,32))
 D.startRun()
 env.partnerLevel=32
@@ -762,3 +783,56 @@ kill(448,"Herod",23)
 D.confirmWing()
 assert(#D.board("smarm")==1)
 print("OK: all level caps, live and historic carries, frozen levels, corrected wing")
+
+-- A saved interior floor fixes a later login at that same entrance,
+-- even when UnitPosition is unavailable on both visits.
+do
+    leave()
+    DungeonChromieSession=nil
+    env.map,env.name,env.partnerLevel=2994,"Alcaz Prison",32
+    UnitPosition=nil
+    local floorID,floorX=100,0.5
+    C_Map={
+        GetBestMapForUnit=function() return floorID end,
+        GetMapInfo=function() return {mapType=Enum.UIMapType.Dungeon} end,
+        GetPlayerMapPosition=function() return {GetXY=function() return floorX,0.5 end} end,
+        GetMapWorldSize=function() return 1000,800 end,
+    }
+    enter()
+    floorX=0.55
+    loadInside()
+    assert(D.atEntrance(DungeonChromieSession))
+    floorX=0.551
+    assert(not D.atEntrance(DungeonChromieSession))
+    floorID,floorX=101,0.5
+    assert(not D.atEntrance(DungeonChromieSession))
+    floorID=100
+    env.map,env.name=34,"The Stockade"
+    loadInside()
+    assert(not D.atEntrance(DungeonChromieSession))
+    C_Map=nil
+end
+print("OK: floor-only entrance on login, exact radius, floor and instance isolation")
+
+-- Some normal dungeons never provide a lockout API. New witnessed entry,
+-- returning to the completed copy, and a named reset must stay distinct.
+do
+    GetInstanceLockTimeRemaining=nil
+    leave()
+    DungeonChromieSession=nil
+    env.map,env.name,env.partnerLevel=289,"Scholomance",32
+    enter()
+    tickers[.25]()
+    assert(startButton.caption.text==D.L.startRun)
+    D.startRun()
+    kill(2801,"Gandling",35)
+    nextVisit()
+    assert(D.startBlock(DungeonChromieSession)=="practiceProgressUnknown")
+    D.receivePartyStart(289,env.clock,true,"Player-1-A")
+    assert(not DungeonChromieSession.fresh)
+    leave()
+    event("CHAT_MSG_SYSTEM","Scholomance reset")
+    enter()
+    assert(D.canStartRanked(DungeonChromieSession))
+end
+print("OK: ranked portal without lockouts, known re-entry and named reset")
