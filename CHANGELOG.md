@@ -1,5 +1,10 @@
 # DungeonChromie
 
+## Unreleased
+
+- When coordinates appear after entering a dungeon, the timer can now check your position against a previously observed entrance on the same map or floor, even if you have already moved. The ranked start radius remains 50 yards.
+- If the entrance check blocks a start, the timer now tells you whether to move closer or cross the portal again and stop at the entrance.
+
 ## 1.6.0-beta1
 
 - Each of the 35 dungeons and wings now shows its recommended level range. If any party member starts above the maximum, the run is practice. Leveling up after the timer starts keeps the run eligible.

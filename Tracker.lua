@@ -248,45 +248,70 @@ local function captureFloor(r)
     end
 end
 
+-- Only this client session can witness continuous stillness at a portal.
+local stationaryVisit
+local function playerStopped()
+    if not GetUnitSpeed then return false end
+    local ok,speed=pcall(GetUnitSpeed,"player")
+    return ok and not (issecretvalue and issecretvalue(speed)) and speed==0
+end
+
+local function stillAtDoor(r)
+    if stationaryVisit~=r then return false end
+    if playerStopped() then return true end
+    stationaryVisit=nil
+    return false
+end
+
+local function completeDoor(r)
+    if r~=DungeonChromieSession or r.start or r.done or r.outside or not stillAtDoor(r) then return end
+    if not r.doorX then
+        r.doorX,r.doorY=entrancePosition()
+        rememberDoor(r.map,r.doorX,r.doorY)
+    end
+    if not r.doorFloor then captureFloor(r) end
+end
+
 local function captureDoor(r)
+    stationaryVisit=playerStopped() and r or nil
     r.doorX,r.doorY=entrancePosition()
     captureFloor(r)
     rememberDoor(r.map,r.doorX,r.doorY)
-    if (r.doorX and r.doorFloor) or not GetUnitSpeed or GetUnitSpeed("player")~=0 then return end
-    -- Position APIs can become ready just after PLAYER_ENTERING_WORLD.
-    C_Timer.After(0.5,function()
-        if DungeonChromieSession~=r or r.outside or r.start or r.done or r.moved
-            or GetUnitSpeed("player")~=0 then return end
-        if not r.doorX then
-            r.doorX,r.doorY=entrancePosition()
-            rememberDoor(r.map,r.doorX,r.doorY)
-        end
-        if not r.doorFloor then captureFloor(r) end
-    end)
+    if stationaryVisit and (not r.doorX or not r.doorFloor) then
+        C_Timer.After(0.5,function() completeDoor(r) end)
+    end
 end
 
 local entranceRadiusSquared=50^2
-function D.atEntrance(r)
+local function measuredEntrance(r)
     local x,y=entrancePosition()
-    if r.loadedInside then
-        if r.unknown then return false end
-        local doors=DungeonChromieDB.entrances
-        if x and doors and nearDoor(doors[r.map],x,y,nil,entranceRadiusSquared) then return true end
-        local floors=DungeonChromieDB.floorEntrances
-        if not floors or not floors[r.map] then return false end
-        local pos=floorPosition()
-        return pos~=nil and nearDoor(floors[r.map],pos.x,pos.y,pos.id,entranceRadiusSquared)
+    local pos=floorPosition()
+    if not r.loadedInside and pos and r.doorFloor then
+        return pos.id==r.doorFloor.id and (pos.x-r.doorFloor.x)^2+(pos.y-r.doorFloor.y)^2<=entranceRadiusSquared
     end
-    if x and r.doorX then
-        return (x-r.doorX)^2+(y-r.doorY)^2<=entranceRadiusSquared
+    if not r.loadedInside and x and r.doorX then return (x-r.doorX)^2+(y-r.doorY)^2<=entranceRadiusSquared end
+
+    -- The loading screen may hide coordinates on this crossing. References
+    -- from earlier crossings still work once the player's position returns.
+    local floors=DungeonChromieDB.floorEntrances
+    if pos and floors and floors[r.map] then return nearDoor(floors[r.map],pos.x,pos.y,pos.id,entranceRadiusSquared) end
+    local doors=DungeonChromieDB.entrances
+    if x and doors and doors[r.map] then return nearDoor(doors[r.map],x,y,nil,entranceRadiusSquared) end
+end
+
+function D.atEntrance(r)
+    if r.loadedInside and r.unknown then return false,"practiceEntrance" end
+    -- Continue sampling while a stationary player waits for the party, even
+    -- when the client needed more than half a second to expose its position.
+    if stationaryVisit==r and (not r.doorX or not r.doorFloor) then completeDoor(r) end
+    local near=measuredEntrance(r)
+    if near then return true end
+    if near==false then
+        stationaryVisit=nil
+        return false,"practiceEntranceFar"
     end
-    if r.doorFloor then
-        local pos=floorPosition()
-        if pos then
-            return pos.id==r.doorFloor.id and (pos.x-r.doorFloor.x)^2+(pos.y-r.doorFloor.y)^2<=entranceRadiusSquared
-        end
-    end
-    return not r.moved
+    if stillAtDoor(r) then return true end
+    return false,"practiceEntrance"
 end
 
 local function progressBlock(r)
@@ -310,7 +335,8 @@ end
 function D.startBlock(r)
     local reason=progressBlock(r)
     if reason then return reason end
-    if not D.atEntrance(r) then return "practiceEntrance" end
+    local _,entranceReason=D.atEntrance(r)
+    return entranceReason
 end
 
 function D.canStartRanked(r)
@@ -341,7 +367,10 @@ local function begin(r,stamp,ranked,fromParty)
     -- Accept a nearby starter's entrance evidence on a freshly loaded client.
     r.startEligible=not reason or (reason=="practiceProgressUnknown" and not r.needsProgress and not r.unknown)
     if fromParty and ranked and r.startEligible then reason=nil end
-    if not reason and not fromParty and not D.atEntrance(r) then reason="practiceEntrance" end
+    if not reason and not fromParty then
+        local _,entranceReason=D.atEntrance(r)
+        reason=entranceReason
+    end
     if not reason and not ranked then reason="practicePartyStart" end
     r.practiceReason=reason
     r.start=stamp
@@ -415,6 +444,7 @@ local function zone()
     local name,kind,_,_,_,_,_,map=GetInstanceInfo()
     local r=DungeonChromieSession
     if kind~="party" or IsInRaid() then
+        stationaryVisit=nil
         outside=kind=="none"
         if r and r.enteredAt then r.outside=r.outside or now() else DungeonChromieSession=nil end
         encounters,bossUnits={},{}
@@ -435,7 +465,6 @@ local function zone()
         if crossed and not r.start then
             captureDoor(r)
             r.loadedInside=false
-            r.moved=false
         end
         r.outside=nil
         if not r.done and r.key then
@@ -616,8 +645,7 @@ events:SetScript("OnEvent",function(_,event,...)
             DungeonChromieDB.partyRuns=DungeonChromieDB.partyRuns or {}
         end
     elseif event=="PLAYER_STARTED_MOVING" then
-        local r=DungeonChromieSession
-        if r and not r.outside and not r.start then r.moved=true end
+        stationaryVisit=nil
     elseif event=="PLAYER_REGEN_DISABLED" or event=="UNIT_FLAGS" then
         local r=DungeonChromieSession
         local unit=...

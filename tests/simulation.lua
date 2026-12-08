@@ -2,6 +2,7 @@
 local frames,tickers,messages={}, {}, {}
 local env={clock=1000,map=289,name="Scholomance",kind="party",group=1,guild=true}
 local D={}
+function GetUnitSpeed() return 0 end
 function GetServerTime() return env.clock end
 GetTime=GetServerTime
 function GetInstanceInfo() return env.name,env.kind,0,"",5,nil,nil,env.map end
@@ -836,3 +837,94 @@ do
     assert(D.canStartRanked(DungeonChromieSession))
 end
 print("OK: ranked portal without lockouts, known re-entry and named reset")
+
+-- Re-enter while the game is still loading coordinates, then move before
+-- the delayed capture. A previous real entrance must still be usable.
+do
+    leave()
+    DungeonChromieSession=nil
+    env.map,env.name,env.partnerLevel=2994,"Alcaz Prison",32
+    local x=2010
+    UnitPosition=function() return x,4050 end
+    C_Map=nil
+    enter()
+    assert(DungeonChromieSession.doorX==2010)
+
+    UnitPosition=nil
+    nextVisit()
+    event("PLAYER_STARTED_MOVING")
+    UnitPosition=function() return x,4050 end
+    x=2061
+    after[#after]()
+    assert(not DungeonChromieSession.doorX)
+    tickers[.25]()
+    assert(startButton.caption.text==D.L.practiceShort)
+    x=2060
+    tickers[.25]()
+    assert(startButton.caption.text==D.L.startRun)
+    startButton:OnClick()
+    assert(DungeonChromieSession.fresh and DungeonChromieSession.start==env.clock)
+end
+
+do
+    leave()
+    DungeonChromieSession=nil
+    UnitPosition=nil
+    local floorID,floorX=2501,0.2
+    C_Map={
+        GetBestMapForUnit=function() return floorID end,
+        GetMapInfo=function() return {mapType=Enum.UIMapType.Dungeon} end,
+        GetPlayerMapPosition=function()
+            if floorX then return {GetXY=function() return floorX,0.4 end} end
+        end,
+        GetMapWorldSize=function() return 1000,800 end,
+    }
+    enter()
+    assert(DungeonChromieSession.doorFloor.id==2501)
+    floorX=nil
+    nextVisit()
+    event("PLAYER_STARTED_MOVING")
+    floorID,floorX=2502,0.2
+    after[#after]()
+    assert(not DungeonChromieSession.doorFloor)
+    assert(not D.atEntrance(DungeonChromieSession))
+    floorID,floorX=2501,0.251
+    assert(not D.atEntrance(DungeonChromieSession))
+    floorX=0.25
+    assert(D.atEntrance(DungeonChromieSession))
+end
+print("OK: re-entry with late world or floor coordinates uses saved portal radius")
+
+-- With neither kind of position, proximity to the party does not prove a
+-- moved player is within 50 yards. A late position while still at the portal
+-- can be learned and subsequently used to measure 50 and 51 yards.
+do
+    leave()
+    DungeonChromieSession=nil
+    env.map,env.name=2994,"Alcaz Prison"
+    C_Map=nil
+    UnitPosition=nil
+    enter()
+    after[#after]()
+    assert(D.canStartRanked(DungeonChromieSession))
+    event("PLAYER_STARTED_MOVING")
+    tickers[.25]()
+    assert(startButton.caption.text==D.L.practiceShort and hudField(D.L.practiceEntrance,"text"))
+    assert(not D.atEntrance(DungeonChromieSession))
+    nextVisit()
+    after[#after]()
+    local x=8070
+    UnitPosition=function() return x,4450 end
+    tickers[.25]()
+    assert(DungeonChromieSession.doorX==8070)
+    event("PLAYER_STARTED_MOVING")
+    x=8120
+    assert(D.canStartRanked(DungeonChromieSession))
+    x=8121
+    assert(D.startBlock(DungeonChromieSession)=="practiceEntranceFar")
+    UnitPosition=nil
+    assert(D.startBlock(DungeonChromieSession)=="practiceEntrance")
+    D.startRun()
+    assert(not DungeonChromieSession.fresh)
+end
+print("OK: strict entrance evidence, delayed first coordinates and HUD guidance")
