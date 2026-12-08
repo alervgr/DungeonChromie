@@ -85,11 +85,11 @@ drain()
 assert(a.sentRuns==5 and b.sentRuns==5)
 print("OK: proximity -> party -> guild, paginated history, forwarding and deduplication")
 
-local routeRun={id="Player-Ana:scholo:13000",key="scholo",total=120,
+local routeRun={id="Player-Ana:scholo:13000",key="scholo",total=120,deaths=4,
     members=c.D.board("scholo")[1].members,
     splits={{id="n10503",name="Jandice",at=60},{id="n1853",name="Gandling",at=120}}}
 c.D.save(routeRun)
 d.D.requestRecord("scholo",nil,nil,"e2801,e2804")
 drain()
-assert(d.env.DungeonChromieDB.partyRuns[routeRun.id])
+assert(d.env.DungeonChromieDB.partyRuns[routeRun.id].deaths==4)
 print("OK: guild supplies the fastest matching route even when another route is faster")

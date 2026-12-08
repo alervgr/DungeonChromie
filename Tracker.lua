@@ -393,6 +393,7 @@ local function begin(r,stamp,ranked,fromParty)
     if not reason and not ranked then reason="practicePartyStart" end
     r.practiceReason=reason
     r.start=stamp
+    r.deaths,r.dead=0,{}
     r.members=members()
     r.fresh=not reason
     r.splits={}
@@ -529,7 +530,7 @@ local function finish()
     for _,m in ipairs(r.members) do guids[#guids+1]=m.guid end
     table.sort(guids)
     local result={id=guids[1]..":"..r.key..":"..(r.start+last.at),
-        key=r.key,total=last.at,members=r.members,splits=r.splits}
+        key=r.key,deaths=r.deaths,total=last.at,members=r.members,splits=r.splits}
     if D.save(result) then
         D.say(L.completed:format(D.byKey[r.key].name,D.clock(result.total)))
         if D.broadcast then D.broadcast(result) end
@@ -607,11 +608,24 @@ local function observe()
         if guid then bossUnits[guid]=bossUnits[guid] or now() end
     end
 end
+local function trackDeath(r,guid,dead)
+    if not r or not r.dead or not guid or r.done then return end
+    if not dead then r.dead[guid]=nil return end
+    if r.outside or r.dead[guid] then return end
+    for _,m in ipairs(r.members) do
+        if m.guid==guid then
+            r.dead[guid]=true
+            r.deaths=r.deaths+1
+            return
+        end
+    end
+end
 local function combat()
     local r=DungeonChromieSession
     if not r or not r.enteredAt or r.outside or r.done then return end
     local _,event,_,src,_,_,_,dst,name=CombatLogGetCurrentEventInfo()
     if event=="UNIT_DIED" then
+        trackDeath(r,dst,true)
         local npc=npcID(dst)
         if not npc then return end
         local final
@@ -650,12 +664,19 @@ end
 for _,e in ipairs({"ADDON_LOADED","PLAYER_ENTERING_WORLD","ZONE_CHANGED_NEW_AREA","GROUP_ROSTER_UPDATE",
     "INSTANCE_ENCOUNTER_ENGAGE_UNIT","ENCOUNTER_START","ENCOUNTER_END","COMBAT_LOG_EVENT_UNFILTERED",
     "TRAIT_CONFIG_UPDATED","ACTIVE_PLAYER_SPECIALIZATION_CHANGED","PLAYER_TALENT_UPDATE",
-    "PLAYER_STARTED_MOVING","PLAYER_STOPPED_MOVING","PLAYER_REGEN_DISABLED","UNIT_FLAGS","CHAT_MSG_SYSTEM","BOSS_KILL","INSPECT_READY","PLAYER_REGEN_ENABLED"}) do
+    "PLAYER_STARTED_MOVING","PLAYER_STOPPED_MOVING","PLAYER_REGEN_DISABLED","UNIT_FLAGS","UNIT_HEALTH","PLAYER_DEAD","PLAYER_ALIVE","PLAYER_UNGHOST","CHAT_MSG_SYSTEM","BOSS_KILL","INSPECT_READY","PLAYER_REGEN_ENABLED"}) do
     if e~="COMBAT_LOG_EVENT_UNFILTERED" or CombatLogGetCurrentEventInfo then
         pcall(events.RegisterEvent,events,e)
     end
 end
 events:SetScript("OnEvent",function(_,event,...)
+    if UnitIsDeadOrGhost and (event=="UNIT_FLAGS" or event=="UNIT_HEALTH" or event=="PLAYER_DEAD"
+        or event=="PLAYER_ALIVE" or event=="PLAYER_UNGHOST") then
+        local unit=(event=="UNIT_FLAGS" or event=="UNIT_HEALTH") and (...) or "player"
+        if unit=="player" or unit:match("^party%d$") then
+            trackDeath(DungeonChromieSession,UnitGUID(unit),UnitIsDeadOrGhost(unit))
+        end
+    end
     if event=="ADDON_LOADED" then
         if ...=="DungeonChromie" then
             if DungeonChromieSession and not DungeonChromieSession.partyStart then DungeonChromieSession=nil end

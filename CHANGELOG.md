@@ -1,5 +1,11 @@
 # DungeonChromie
 
+## 1.7.0-beta1
+
+- Dungeon cards are sorted by fastest known ranked time. Dungeons without a ranked time follow in ascending order by minimum level.
+- Added a dark background and larger gold text to make dungeon records easier to read.
+- A skull icon shows party deaths on the timer, in the group leaderboard and in run details. New runs share this count with other players. Older runs leave it blank.
+
 ## 1.6.1-beta1
 
 - Fixed an issue where taking a few steps inside a dungeon could force a fresh run into practice mode.

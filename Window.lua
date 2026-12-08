@@ -261,13 +261,26 @@ index:EnableMouseWheel(true)
 label(index,"GameFontNormalLarge",15,-12):SetText(L.dungeons)
 local pageLabel=label(index,"GameFontHighlightSmall",640,-16)
 local cards,first={},1
+local function deaths(run)
+    if run.deaths==nil then return "" end
+    return "|TInterface\\TargetingFrame\\UI-RaidTargetingIcon_8:15:15|t "..run.deaths.."   "
+end
 local function paintCards()
     local best={}
     for _,run in pairs(DungeonChromieDB.partyRuns) do
         if D.levelRanked(run) and (not best[run.key] or run.total<best[run.key]) then best[run.key]=run.total end
     end
+    local ordered={}
+    for i,d in ipairs(D.catalog) do ordered[i]=d end
+    table.sort(ordered,function(a,b)
+        local x,y=best[a.key] or math.huge,best[b.key] or math.huge
+        if x~=y then return x<y end
+        if a.minLevel~=b.minLevel then return a.minLevel<b.minLevel end
+        if a.maxLevel~=b.maxLevel then return a.maxLevel<b.maxLevel end
+        return a.key<b.key
+    end)
     for i,card in ipairs(cards) do
-        local dungeon=D.catalog[first+i-1]
+        local dungeon=ordered[first+i-1]
         card:SetShown(dungeon~=nil)
         if dungeon then
             card.key=dungeon.key
@@ -306,7 +319,8 @@ for i=1,6 do
     card.caption=label(card,"GameFontNormal",12,-79)
     card.caption:SetWidth(356)
     card.caption:SetWordWrap(false)
-    card.time=label(card,"GameFontHighlightSmall",12,-9)
+    rect(card,"OVERLAY",2,-2,378,23,.016,.027,.029,.93)
+    card.time=label(card,"GameFontNormal",12,-7)
     card.time:SetShadowOffset(1,-1)
     card.time:SetShadowColor(0,0,0,1)
     card:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight","ADD")
@@ -341,7 +355,7 @@ local compare=button(window,L.sameBosses,13,-414,242,function()
     detail=nil
     D.refresh(true)
 end)
-local groups=button(window,L.groups,82,-53,113,function() selectMode("catalog") end)
+local groups=button(window,L.groups,82,-53,113,function() first=1 selectMode("catalog") end)
 local individual=button(window,L.individual,199,-53,113,function() selectMode("points") end)
 local settings=button(window,L.settings,316,-53,125,function() selectMode("settings") end)
 local options=CreateFrame("Frame",nil,window,"BackdropTemplate")
@@ -460,7 +474,7 @@ function D.refresh(reset)
             rows[#rows+1]=row(i..".   "..playerLabel(p),i==1,nil,L.scoreValue:format(p.points))
         end
     elseif detail then
-        title:SetText(D.byKey[detail.key].name.."   "..D.clock(detail.total))
+        title:SetText(D.byKey[detail.key].name.."   "..D.clock(detail.total).."   "..deaths(detail))
         for _,m in ipairs(detail.members) do
             rows[#rows+1]=row(L.member:format(playerLabel(m),m.race,D.displaySpec(m.spec),tonumber(m.level) or 0))
         end
@@ -474,7 +488,7 @@ function D.refresh(reset)
         local function addRun(r,prefix,first)
             local names={}
             for _,m in ipairs(r.members) do names[#names+1]=playerLabel(m) end
-            rows[#rows+1]=row(prefix..table.concat(names,"   "),first,function()
+            rows[#rows+1]=row(prefix..deaths(r)..table.concat(names,"   "),first,function()
                 detail=r
                 D.refresh(true)
             end,D.clock(r.total))
@@ -494,6 +508,7 @@ function D.refresh(reset)
     right(rows,reset)
 end
 window:SetScript("OnShow",function()
+    if mode=="catalog" then first=1 end
     refreshProfile()
     refreshModel()
     D.refresh(true)
@@ -604,7 +619,7 @@ C_Timer.NewTicker(.25,function()
     end
     local last=r.splits[#r.splits]
     local elapsed=r.done and last and last.at or math.max(0,GetServerTime()-r.start)
-    timer:SetText(D.clock(elapsed)..(r.done and "   "..L.finish or ""))
+    timer:SetText(D.clock(elapsed).."   "..deaths(r)..(r.done and "   "..L.finish or ""))
     if r.differentRoute then
         target:SetText(L.differentRoute)
     elseif r.target then

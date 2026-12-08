@@ -67,7 +67,7 @@ local function transmit(r,ch,target)
     if not ch then return end
     serial=serial+1
     local token=tostring(serial)
-    enqueue(ch,target,"H",token,r.id,r.key,r.total,#r.members,#r.splits)
+    enqueue(ch,target,"H",token,r.id,r.key,r.total,#r.members,#r.splits,r.deaths)
     for _,m in ipairs(r.members) do
         if not (m.class and enqueue(ch,target,"M",token,m.guid,m.name,m.race,m.spec,m.level,m.class)) then
             enqueue(ch,target,"M",token,m.guid,m.name,m.race,m.spec,m.level)
@@ -156,7 +156,7 @@ end
 local function receive(msg,ch,sender)
     if issecretvalue and (issecretvalue(sender) or issecretvalue(msg)) then return end
     if not sender or #msg>250 or (ch~="WHISPER" and ch~="GUILD" and ch~=partyChannel()) then return end
-    local op,t,a,b,c,d,e,class=strsplit("\t",msg)
+    local op,t,a,b,c,d,e,extra=strsplit("\t",msg)
     if op=="GO" and ch==partyChannel() then
         for i=1,GetNumSubgroupMembers() do
             local unit="party"..i
@@ -195,7 +195,7 @@ local function receive(msg,ch,sender)
         if not word(a,100) or not D.byKey[b] or not integer(c,1,604800)
             or not integer(d,2,5) or not integer(e,1,100) or DungeonChromieDB.partyRuns[a] then return end
         pending[key]={token=t,expires=GetTime()+120,n=tonumber(d),s=tonumber(e),
-            run={id=a,key=b,total=tonumber(c),members={},splits={}}}
+            run={id=a,key=b,deaths=integer(extra,0,604800),total=tonumber(c),members={},splits={}}}
         return
     end
     local p=pending[key]
@@ -205,7 +205,7 @@ local function receive(msg,ch,sender)
         and word(d,70) and integer(e,0,100) then
         for _,m in ipairs(r.members) do if m.guid==a then pending[key]=nil return end end
         r.members[#r.members+1]={guid=a,name=b,race=c,spec=d,level=tonumber(e),
-            class=word(class,16) and class:match("^%u+$") or nil}
+            class=word(extra,16) and extra:match("^%u+$") or nil}
     elseif op=="S" and #r.splits<p.s and word(a,24) and word(b,120)
         and integer(c,1,r.total) and (d=="-" or integer(d,0,tonumber(c))) then
         local last=r.splits[#r.splits]

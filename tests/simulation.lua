@@ -132,6 +132,17 @@ startButton:OnClick()
 assert(DungeonChromieSession.start==1000)
 enter()
 assert(DungeonChromieSession.key=="scholo")
+local dead=true
+function UnitIsDeadOrGhost(unit) return unit=="party1" and dead end
+event("UNIT_FLAGS","party1")
+event("UNIT_HEALTH","party1")
+assert(DungeonChromieSession.deaths==1)
+dead=false
+event("UNIT_FLAGS","party1")
+dead=true
+event("UNIT_HEALTH","party1")
+assert(DungeonChromieSession.deaths==2)
+dead=false
 event("ENCOUNTER_START",123,"Intento")
 env.clock=1010
 event("ENCOUNTER_END",123,"Intento",1,2,0)
@@ -151,7 +162,7 @@ kill(2801,"Gandling",50)
 tickers[.25]()
 assert(timerFace.display==11070 and hudField("Gandling","text"))
 local first=D.board("scholo",true)[1]
-assert(first.total==100 and #first.members==2 and #first.splits==2)
+assert(first.deaths==2 and first.total==100 and #first.members==2 and #first.splits==2)
 assert(first.splits[1].duration==30 and first.splits[1].at==40)
 assert(#D.scores()==2 and D.scores()[1].points==6000)
 -- The roster changes between attempts. The benchmark remains the overall leader.
@@ -193,16 +204,25 @@ for _,frame in ipairs(frames) do
     if rawget(frame,"art") and rawget(frame,"key") then cards[#cards+1]=frame end
 end
 assert(#cards==6)
+local seen,level={},0
 for page=1,6 do
     for i,card in ipairs(cards) do
-        local dungeon=D.catalog[(page-1)*6+i]
-        assert(card:IsShown()==(dungeon~=nil))
-        if dungeon then assert(card.key==dungeon.key and card.caption.text==dungeon.name) end
+        local dungeon=(page-1)*6+i<=#D.catalog and D.byKey[card.key]
+        assert(card:IsShown()==(not not dungeon))
+        if dungeon then
+            assert(not seen[card.key] and card.caption.text==dungeon.name)
+            seen[card.key]=true
+            if card.key~="scholo" then
+                assert(dungeon.minLevel>=level)
+                level=dungeon.minLevel
+            end
+        end
     end
     cards[1]:OnMouseWheel(-1)
 end
-assert(cards[4].key=="scholo" and cards[4].time.text=="58–60   ·   "..D.L.record.."  1:20")
-cards[4]:OnClick()
+for i=1,5 do cards[1]:OnMouseWheel(1) end
+assert(cards[1].key=="scholo" and cards[1].time.text=="58–60   ·   "..D.L.record.."  1:20")
+cards[1]:OnClick()
 assert(D.selected=="scholo" and visibleText(D.byKey.scholo.name))
 
 -- Switching tabs after selecting a dungeon must clear its artwork and controls.
@@ -227,7 +247,7 @@ findButton(D.L.individual):OnClick()
 assert(not selectedArt:IsShown() and not back:IsShown() and scoreHelp:IsShown())
 assert(visibleText(D.L.ranking) and visibleText(D.L.scoring))
 findButton(D.L.groups):OnClick()
-cards[4]:OnClick()
+cards[1]:OnClick()
 assert(selectedArt:IsShown() and back:IsShown() and not scoreHelp:IsShown())
 
 -- Exercise real roster icons, boss names and individual scores.
@@ -237,7 +257,7 @@ local function firstRow()
     end
 end
 local _,icons=firstRow().item.text:gsub("|TInterface","")
-assert(icons==2 and firstRow().item.value=="1:20")
+assert(icons==3 and firstRow().item.text:find("Icon_8:15:15|t 0",1,true) and firstRow().item.value=="1:20")
 firstRow():OnClick()
 assert(firstRow().item.text:find("|TInterface",1,true) and visibleText("Jandice"))
 assert(D.bossPortraits.e479==10698 and D.bossPortraits.n10439==12818 and D.bossPortraits.e484==10729)
