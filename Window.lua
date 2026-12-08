@@ -264,7 +264,7 @@ local cards,first={},1
 local function paintCards()
     local best={}
     for _,run in pairs(DungeonChromieDB.partyRuns) do
-        if not best[run.key] or run.total<best[run.key] then best[run.key]=run.total end
+        if D.levelRanked(run) and (not best[run.key] or run.total<best[run.key]) then best[run.key]=run.total end
     end
     for i,card in ipairs(cards) do
         local dungeon=D.catalog[first+i-1]
@@ -274,7 +274,8 @@ local function paintCards()
             locationArt(card.art,card.key)
             card.caption:SetText(dungeon.name)
             local record=best[card.key]
-            card.time:SetText(record and (L.record.."  "..D.clock(record)) or "")
+            local range=("%d–%d"):format(dungeon.minLevel,dungeon.maxLevel)
+            card.time:SetText(range..(record and ("   ·   "..L.record.."  "..D.clock(record)) or ""))
         end
     end
     pageLabel:SetText(("%d / %d"):format(math.ceil(first/6),math.ceil(#D.catalog/6)))
@@ -461,7 +462,7 @@ function D.refresh(reset)
     elseif detail then
         title:SetText(D.byKey[detail.key].name.."   "..D.clock(detail.total))
         for _,m in ipairs(detail.members) do
-            rows[#rows+1]=row(L.member:format(playerLabel(m),m.race,D.displaySpec(m.spec),m.level))
+            rows[#rows+1]=row(L.member:format(playerLabel(m),m.race,D.displaySpec(m.spec),tonumber(m.level) or 0))
         end
         local boss,fight,elapsed=L.columns:match("^(.-)%s*/%s*(.-)%s*/%s*(.-)$")
         rows[#rows+1]=row(boss,true,nil,elapsed,fight)
@@ -470,13 +471,17 @@ function D.refresh(reset)
         end
     else
         title:SetText(signature and L.sameBosses or brd and (route=="full" and L.fullBRD or L.emperorRoute) or D.byKey[D.selected].name)
-        for i,r in ipairs(D.board(D.selected,route,signature)) do
+        local function addRun(r,prefix,first)
             local names={}
             for _,m in ipairs(r.members) do names[#names+1]=playerLabel(m) end
-            rows[#rows+1]=row(("%d.   %s"):format(i,table.concat(names,"   ")),i==1,function()
+            rows[#rows+1]=row(prefix..table.concat(names,"   "),first,function()
                 detail=r
                 D.refresh(true)
             end,D.clock(r.total))
+        end
+        for i,r in ipairs(D.board(D.selected,route,signature)) do addRun(r,i..".   ",i==1) end
+        for _,r in ipairs(D.boardFrom(DungeonChromieDB.partyRuns,D.selected,route,signature,true)) do
+            addRun(r,L.levelHistory.." · ",false)
         end
     end
     local empty=#rows==0
@@ -559,10 +564,11 @@ C_Timer.NewTicker(.25,function()
     if not r or r.outside then return end
     zone:SetText(r.key=="brd" and (r.route=="full" and L.fullBRD or L.emperorRoute) or (r.key and D.byKey[r.key].name or r.zone))
     local pending=r.start==nil
+    local levelNotice=D.levelNotice(r)
     if pending then
         local present,total=D.partyPresent()
         local ready=present==total
-        local caption=D.canStartRanked(r) and L.startRun or L.practice
+        local caption=not levelNotice and D.canStartRanked(r) and L.startRun or L.practice
         if not ready then caption=L.waitParty:format(present,total) end
         start.caption:SetText(caption)
         start:SetEnabled(ready)
@@ -573,7 +579,7 @@ C_Timer.NewTicker(.25,function()
     target:SetShown(not pending)
     bossName:SetShown(not pending)
     delta:SetShown(not pending)
-    status:SetShown(pending or r.changed)
+    status:SetShown(pending or r.changed or levelNotice~=nil)
     correction:SetShown(r.wingFinish~=nil and not r.done and not pending)
     if r.wingFinish then
         correction.caption:SetText(L.correctWing:format(D.byKey[r.wingFinish.key].name))
@@ -581,7 +587,7 @@ C_Timer.NewTicker(.25,function()
     if pending then
         status:ClearAllPoints()
         status:SetPoint("TOPLEFT",12,-58)
-        status:SetText(r.key and L.objective:format(D.finishBosses[r.key]) or
+        status:SetText(levelNotice or r.key and L.objective:format(D.finishBosses[r.key]) or
             (r.unknown and L.pickWing or L.autoWing))
         bossFace:Hide()
         hud:SetHeight(82)
@@ -603,10 +609,10 @@ C_Timer.NewTicker(.25,function()
     end
     bossFace:SetShown(last~=nil)
     local height=last and 111 or 77
-    if r.changed then
+    if levelNotice or r.changed then
         status:ClearAllPoints()
         status:SetPoint("TOPLEFT",12,-height)
-        status:SetText(L.groupChanged)
+        status:SetText(levelNotice or L.groupChanged)
         height=height+20
     end
     if r.wingFinish and not r.done then

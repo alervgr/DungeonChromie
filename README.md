@@ -21,6 +21,12 @@ Se clasifican grupos de dos a cinco jugadores que mantienen sus integrantes dura
 
 En **Ajustes** puedes desactivar por separado los mensajes de inicio, jefe derrotado y fin de carrera que tu addon envía al chat del grupo. Las tres opciones están activadas por defecto y se guardan para todos tus personajes.
 
+## Niveles para clasificar
+
+Cada tarjeta muestra el rango recomendado de la mazmorra o ala. Para clasificar, el nivel de todos los integrantes al pulsar **Iniciar** debe ser conocido y como máximo el extremo superior del rango. Los niveles inferiores pueden participar. En Ventormenta (24–32), un grupo con un personaje de nivel 32 puede clasificar; uno de nivel 33 o superior pasa a práctica. Subir de nivel durante la partida conserva la elegibilidad inicial. En mapas compartidos se aplica el límite del ala completada.
+
+Las marcas antiguas con niveles por encima del máximo o sin nivel verificable siguen en el historial como **Sin clasificar**. Se excluyen de récords, objetivos de ruta y puntuaciones. Rangos tomados del campo `level` de `Data/Dungeons.lua` en la [distribución Forever 3.0.3](https://github.com/andi-74/foreverdungeonjournal-mirror/releases/tag/v2026.12.07.12.45).
+
 ## Puntos y marcas compartidas
 
 **Individual** suma la mejor puntuación de cada personaje por mazmorra o ala. Igualar su referencia vale 200 puntos. Se calcula como `max(1, floor(200 × referencia / tiempo del grupo))`, con ambos tiempos en la misma unidad. Al principio se usa la referencia de la tabla. Cuando hay cinco grupos distintos con los mismos encuentros registrados en esa mazmorra o ala, la referencia pasa a ser la mediana de sus mejores tiempos. Cada composición de personajes aporta una sola marca, independientemente del orden de los jugadores o de los jefes. Con una cantidad par de grupos se promedian los dos tiempos centrales. Las nuevas marcas locales y compartidas recalculan también los puntos de las carreras anteriores. Dos cuentas con los mismos registros obtienen los mismos resultados. Con historiales distintos las clasificaciones pueden variar.

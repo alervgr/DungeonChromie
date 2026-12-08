@@ -1,5 +1,10 @@
 # DungeonChromie
 
+## Unreleased
+
+- Ranked groups must meet the maximum level shown for each dungeon or wing. Levels are recorded at the start, so leveling up during a run keeps the attempt eligible.
+- Previously saved runs with over-level or unknown-level members remain in the history as unranked and are excluded from records, route targets and individual scores.
+
 ## 1.5.2-beta1
 
 - You can now start a ranked run within 50 yards of the dungeon entrance while your party gathers.

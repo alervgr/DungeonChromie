@@ -104,3 +104,6 @@ D.finishBosses = {
     scholo="Maestro oscuro Gandling",
     terr="Nanaya",
 }
+L.levelPractice = "Práctica · nivel %d supera el máximo %d"
+L.levelMissing = "Práctica · nivel de grupo desconocido"
+L.levelHistory = "Sin clasificar"

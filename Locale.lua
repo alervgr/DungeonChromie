@@ -112,3 +112,6 @@ D.finishBosses = {
     scholo="Darkmaster Gandling",
     terr="Nanaya",
 }
+D.L.levelPractice = "Practice · level %d exceeds cap %d"
+D.L.levelMissing = "Practice · party level unknown"
+D.L.levelHistory = "Unranked"

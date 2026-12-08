@@ -292,13 +292,33 @@ function D.canStartRanked(r)
     return D.atEntrance(r) and eligible(r)
 end
 
+-- Freeze the roster at the click; a later wing correction reuses the same levels.
+function D.levelNotice(r)
+    local cap=D.levelCap(r.key,r.map)
+    if not cap then return end
+    local level
+    if r.start then
+        level=D.highestLevel(r.members)
+    else
+        level=0
+        for i=0,GetNumSubgroupMembers() do
+            local current=UnitLevel(i==0 and "player" or "party"..i)
+            if not current or current<1 then return D.L.levelMissing end
+            level=math.max(level,current)
+        end
+    end
+    if level==0 then return D.L.levelMissing end
+    if level>cap then return D.L.levelPractice:format(level,cap) end
+end
+
 local function begin(r,stamp,ranked)
     r.start=stamp
     r.members=members()
     r.startEligible=eligible(r)
     r.fresh=ranked and r.startEligible
     r.splits={}
-    if not r.fresh then D.say(L.practice) end
+    local notice=D.levelNotice(r)
+    if notice or not r.fresh then D.say(notice or L.practice) end
     if r.key then
         r.target=D.board(r.key,r.route,r.signature)[1]
         D.requestRecord(r.key,r.target,r.route,r.signature)
@@ -415,7 +435,8 @@ local function finish()
         announceStart(r)
         D.announceParty("finish",L.completed:format(D.byKey[r.key].name,D.clock(last.at)))
     end
-    if not r.fresh then D.say(L.practice) return end
+    local notice=D.levelNotice(r)
+    if notice or not r.fresh then D.say(notice or L.practice) return end
     if #r.members<2 or r.changed or groupKey(members())~=groupKey(r.members) then
         D.say(L.unranked)
         return
