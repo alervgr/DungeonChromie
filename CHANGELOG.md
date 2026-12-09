@@ -1,5 +1,10 @@
 # DungeonChromie
 
+## 1.9.0-beta1
+
+- Expanded the entrance radius to 100 yards. After a witnessed entry into a fresh dungeon, the party can start farther inside with everyone within 50 yards of the player clicking Start.
+- In every supported dungeon, the first observed pull after a witnessed fresh entry can start the ranked timer anywhere inside, even while the party is spread out. Regrouping keeps the original start time.
+
 ## 1.8.0-beta1
 
 - The timer starts automatically on the first attack between a dungeon enemy and a party member or pet, or when a boss encounter begins.

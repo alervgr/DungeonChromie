@@ -545,7 +545,7 @@ env.leader=nil
 nextVisit()
 event("PLAYER_STARTED_MOVING")
 D.startRun()
-assert(not DungeonChromieSession.fresh)
+assert(DungeonChromieSession.fresh)
 print("OK: 3/5, summoning, 4/5, buffs, shared leader start, entrance guard and group finish")
 
 DungeonChromieDB.partyRuns={}
@@ -710,11 +710,11 @@ floorX=0.51
 env.bossCount=5
 assert(D.canStartRanked(DungeonChromieSession))
 floorID=101
-assert(not D.canStartRanked(DungeonChromieSession))
-floorID,floorX=100,0.55
-assert(D.canStartRanked(DungeonChromieSession))
-floorX=0.551
-assert(not D.canStartRanked(DungeonChromieSession))
+assert(not D.atEntrance(DungeonChromieSession))
+floorID,floorX=100,0.6
+assert(D.atEntrance(DungeonChromieSession))
+floorX=0.601
+assert(not D.atEntrance(DungeonChromieSession))
 floorX=0.51
 env.defeated=1
 assert(not D.canStartRanked(DungeonChromieSession))
@@ -823,10 +823,10 @@ do
         GetMapWorldSize=function() return 1000,800 end,
     }
     enter()
-    floorX=0.55
+    floorX=0.6
     loadInside()
     assert(D.atEntrance(DungeonChromieSession))
-    floorX=0.551
+    floorX=0.601
     assert(not D.atEntrance(DungeonChromieSession))
     floorID,floorX=101,0.5
     assert(not D.atEntrance(DungeonChromieSession))
@@ -890,9 +890,11 @@ do
     leave()
     DungeonChromieSession=nil
     enter()
-    walk(4)
-    walk(4)
-    assert(D.startBlock(DungeonChromieSession)=="practiceEntrance")
+    walk(7)
+    walk(7)
+    assert(D.atEntrance(DungeonChromieSession))
+    walk(1)
+    assert(not D.atEntrance(DungeonChromieSession))
     -- Returning to a previously learned portal is verifiable once position returns.
     UnitPosition=function() return 100,200 end
     assert(D.canStartRanked(DungeonChromieSession))
@@ -908,7 +910,7 @@ do
     UnitPosition=function() return 400,400 end
     after[#after-1]()
     assert(DungeonChromieSession.doorX==400)
-    UnitPosition=function() return 451,400 end
+    UnitPosition=function() return 501,400 end
     assert(not D.atEntrance(DungeonChromieSession))
     UnitPosition=nil
     assert(not D.atEntrance(DungeonChromieSession))
@@ -933,10 +935,10 @@ do
     env.clock=env.clock+900
     tickers[.25]()
     assert(startButton.caption.text==D.L.startRun)
-    step(3)
-    assert(D.canStartRanked(DungeonChromieSession))
+    step(8)
+    assert(D.atEntrance(DungeonChromieSession))
     step(1)
-    assert(D.startBlock(DungeonChromieSession)=="practiceEntrance")
+    assert(not D.atEntrance(DungeonChromieSession))
     leave()
     enter()
     assert(D.canStartRanked(DungeonChromieSession))
@@ -1013,3 +1015,87 @@ kill(3409,"Blazeroar",41)
 local result=assert(D.board("alcaz")[1])
 assert(result.total==161 and #result.members==5 and #D.scores()==5)
 print("OK: 3/5 first attack, late arrivals and full party scoring")
+
+-- The group gathers around the starter after walking away from the Sunken Temple portal.
+do
+    env.map,env.name=109,"The Temple of Atal'Hakkar"
+    env.size,env.away,env.level,env.partnerLevel=4,nil,52,52
+    local x=1000
+    local distance={party1=42,party2=45,party3=49,party4=51}
+    function UnitDistanceSquared(unit)
+        local yards=distance[unit]
+        if yards then return yards*yards,true end
+        return nil,false
+    end
+    function UnitPosition(unit)
+        if unit=="player" then return x,200,0,109 end
+    end
+    local function freshVisit()
+        DungeonChromieSession=nil
+        x=1000
+        nextVisit()
+        assert(DungeonChromieSession.key=="st")
+    end
+    freshVisit()
+    x=1100
+    assert(D.atEntrance(DungeonChromieSession))
+    x=1101
+    assert(not D.atEntrance(DungeonChromieSession))
+    assert(D.partyPresent()==4)
+    startButton:OnClick()
+    assert(not DungeonChromieSession.start)
+    distance.party4=50
+    assert(D.partyPresent()==5)
+    tickers[.25]()
+    assert(startButton.caption.text==D.L.startRun)
+    startButton:OnClick()
+    assert(DungeonChromieSession.fresh and DungeonChromieSession.start==env.clock)
+
+    -- Gathering within 50 yards does not erase a boss kill witnessed before the start.
+    freshVisit()
+    x=1150
+    event("BOSS_KILL",457,"Atal'alarion")
+    assert(D.startBlock(DungeonChromieSession)=="practiceBossKilled")
+
+    -- The tank's client sees the first attack 150 yards from the door. The mage is still there.
+    freshVisit()
+    x=1150
+    distance.party4=150
+    assert(not D.atEntrance(DungeonChromieSession))
+    env.attacker,env.victim=UnitGUID("player"),"Creature-0-0-0-0-999-1"
+    local firstAttack=env.clock
+    event("COMBAT_LOG_EVENT_UNFILTERED")
+    assert(DungeonChromieSession.start==firstAttack and DungeonChromieSession.fresh)
+    distance.party4=20
+    env.clock=firstAttack+80
+    D.startRun()
+    assert(DungeonChromieSession.start==firstAttack)
+
+    -- The two farthest party members may be 100 yards apart at the manual start.
+    -- From this receiver the sender is 50 yards away, and another member is 100 away.
+    freshVisit()
+    x=1150
+    distance.party1,distance.party4=50,100
+    env.clock=env.clock+15
+    local sharedStart=env.clock
+    distance.party1=51
+    event("CHAT_MSG_ADDON","DChromieParty1","GO\t109\t"..sharedStart.."\t1","PARTY","party1-Realm")
+    assert(not DungeonChromieSession.start)
+    distance.party1=50
+    event("CHAT_MSG_ADDON","DChromieParty1","GO\t109\t"..sharedStart.."\t1","PARTY","party1-Realm")
+    assert(DungeonChromieSession.start==sharedStart and DungeonChromieSession.fresh)
+
+    -- Some instances only return party world positions. Ignore an unchecked zero,
+    -- measure all three axes and reject positions in another instance.
+    UnitDistanceSquared=function() return 0,false end
+    local otherMap=109
+    UnitPosition=function(unit)
+        if unit=="player" then return x,200,0,109 end
+        if unit=="party4" then return x,200,0,otherMap end
+        return x+30,200,40,109
+    end
+    assert(D.partyPresent()==5)
+    otherMap=289
+    assert(D.partyPresent()==4)
+end
+print("OK: Sunken Temple portal and party radius boundaries, split first pull and shared start")

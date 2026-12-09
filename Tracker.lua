@@ -173,32 +173,31 @@ local function groupKey(list)
     return table.concat(ids,",")
 end
 
-function D.partyPresent()
-    local total=GetNumSubgroupMembers()+1
-    local present=1
-    for i=1,total-1 do
-        if UnitGUID("party"..i) and CheckInteractDistance("party"..i,4) then present=present+1 end
-    end
-    return present,total
+local partyRadiusSquared=50^2
+
+local function readable(value)
+    return not issecretvalue or not issecretvalue(value)
 end
 
-local function entrancePosition()
-    if UnitPosition then
-        local ok,x,y=pcall(UnitPosition,"player")
-        if not ok or (issecretvalue and (issecretvalue(x) or issecretvalue(y))) then return end
-        if type(x)=="number" and type(y)=="number" and (x~=0 or y~=0) then return x,y end
+local function worldPosition(unit)
+    if not UnitPosition then return end
+    local ok,x,y,z,map=pcall(UnitPosition,unit)
+    if ok and readable(x) and readable(y) and readable(z) and readable(map) and
+        type(x)=="number" and type(y)=="number" and (x~=0 or y~=0) then
+        return x,y,z,map
     end
 end
+
 -- Keep floor-map positions in their own coordinate space. Outdoor portal
 -- pins and coordinates from a different floor cannot establish proximity.
-local function readFloorPosition()
+local function readFloorPosition(unit)
     if not C_Map or not Enum or not Enum.UIMapType or not C_Map.GetBestMapForUnit
         or not C_Map.GetMapInfo or not C_Map.GetPlayerMapPosition
         or not C_Map.GetMapWorldSize then return end
-    local id=C_Map.GetBestMapForUnit("player")
+    local id=C_Map.GetBestMapForUnit(unit)
     local info=id and C_Map.GetMapInfo(id)
     if not info or info.mapType~=Enum.UIMapType.Dungeon then return end
-    local pos=C_Map.GetPlayerMapPosition(id,"player")
+    local pos=C_Map.GetPlayerMapPosition(id,unit)
     if not pos then return end
     local x,y=pos:GetXY()
     local w,h=C_Map.GetMapWorldSize(id)
@@ -208,9 +207,50 @@ local function readFloorPosition()
         return {id=id,x=x*w,y=y*h}
     end
 end
-local function floorPosition()
-    local ok,pos=pcall(readFloorPosition)
+local function floorPosition(unit)
+    local ok,pos=pcall(readFloorPosition,unit or "player")
     if ok then return pos end
+end
+
+-- Prefer a measured distance. If the instance hides coordinates, a positive
+-- friendly range or follow check can still confirm a nearby party member.
+local function withinPartyRadius(unit)
+    if not UnitGUID(unit) then return false end
+    if UnitDistanceSquared then
+        local ok,distance,checked=pcall(UnitDistanceSquared,unit)
+        if ok and readable(checked) and checked and readable(distance) and
+            type(distance)=="number" and distance>=0 then
+            return distance<=partyRadiusSquared
+        end
+    end
+    local x,y,z,map=worldPosition("player")
+    local u,v,w,otherMap=worldPosition(unit)
+    if x and u and map and otherMap then
+        if map~=otherMap then return false end
+        local dz=type(z)=="number" and type(w)=="number" and z-w or 0
+        return (x-u)^2+(y-v)^2+dz^2<=partyRadiusSquared
+    end
+    if UnitInRange then
+        local ok,near,checked=pcall(UnitInRange,unit)
+        if ok and readable(checked) and checked and readable(near) and near then return true end
+    end
+    if CheckInteractDistance then
+        local ok,near=pcall(CheckInteractDistance,unit,4)
+        if ok and readable(near) and near then return true end
+    end
+    local player=floorPosition()
+    local member=floorPosition(unit)
+    return player and member and player.id==member.id and
+        (player.x-member.x)^2+(player.y-member.y)^2<=partyRadiusSquared
+end
+
+function D.partyPresent()
+    local total=GetNumSubgroupMembers()+1
+    local present=1
+    for i=1,total-1 do
+        if withinPartyRadius("party"..i) then present=present+1 end
+    end
+    return present,total
 end
 
 -- Ordinary dungeons can report no lockout counters (0/0). Keep unknown
@@ -253,7 +293,7 @@ local function captureFloor(r)
     end
 end
 
-local entranceRadius=50
+local entranceRadius=100
 local entranceRadiusSquared=entranceRadius^2
 
 -- Keep a conservative estimate of travel while the map is loading or hidden.
@@ -266,8 +306,8 @@ local function movementSpeed()
     end
 end
 
--- Without speed data, allow up to five seconds of cumulative movement.
-local fallbackSpeed=entranceRadius/5
+-- Estimate ten yards per second when speed data is unavailable.
+local fallbackSpeed=10
 local function trackMovement(r,event)
     if r.loadedInside~=false or r.outside or r.start or r.done then return end
     local speed=movementSpeed()
@@ -292,7 +332,7 @@ local function captureDoor(r)
     r.beyondDoor=nil
     r.travel=0
     r.movingSince=nil
-    r.doorX,r.doorY=entrancePosition()
+    r.doorX,r.doorY=worldPosition("player")
     captureFloor(r)
     rememberDoor(r.map,r.doorX,r.doorY)
     trackMovement(r)
@@ -302,7 +342,7 @@ local function captureDoor(r)
         if DungeonChromieSession~=r or r.outside or r.start or r.done or r.moved
             or movementSpeed()~=0 then return end
         if not r.doorX then
-            r.doorX,r.doorY=entrancePosition()
+            r.doorX,r.doorY=worldPosition("player")
             rememberDoor(r.map,r.doorX,r.doorY)
         end
         if not r.doorFloor then captureFloor(r) end
@@ -318,7 +358,7 @@ end)
 function D.atEntrance(r)
     if r.loadedInside and r.unknown then return false end
     trackMovement(r)
-    local x,y=entrancePosition()
+    local x,y=worldPosition("player")
     if x and r.doorX then
         r.beyondDoor=(x-r.doorX)^2+(y-r.doorY)^2>entranceRadiusSquared
         return not r.beyondDoor
@@ -346,7 +386,7 @@ local function progressBlock(r,pull)
     if not pull and UnitAffectingCombat then
         for i=0,GetNumSubgroupMembers() do
             local unit=i==0 and "player" or "party"..i
-            if (i==0 or CheckInteractDistance(unit,4)) and UnitAffectingCombat(unit) then
+            if (i==0 or withinPartyRadius(unit)) and UnitAffectingCombat(unit) then
                 return "practiceCombat"
             end
         end
@@ -356,10 +396,21 @@ local function progressBlock(r,pull)
     end
 end
 
-function D.startBlock(r)
+local function startLocationAllowed(r,pull,present,total)
+    -- A witnessed first pull timestamps the run even when the tank is ahead.
+    -- For a manual start farther inside, use the starter as the party anchor.
+    if r.loadedInside==false and not r.unknown then
+        if pull then return true end
+        if not total then present,total=D.partyPresent() end
+        if total>1 and present==total then return true end
+    end
+    return D.atEntrance(r)
+end
+
+function D.startBlock(r,present,total)
     local reason=progressBlock(r)
     if reason then return reason end
-    if not D.atEntrance(r) then return "practiceEntrance" end
+    if not startLocationAllowed(r,false,present,total) then return "practiceEntrance" end
 end
 
 function D.canStartRanked(r)
@@ -399,13 +450,13 @@ function D.levelNotice(r)
     if level>cap then return D.L.levelPractice:format(level,cap) end
 end
 
-local function begin(r,stamp,ranked,fromParty,pull)
+local function begin(r,stamp,ranked,fromParty,pull,present,total)
     local reason
     if not r.lateJoin then reason=progressBlock(r,pull) end
     -- Accept a nearby starter's entrance evidence on a freshly loaded client.
     r.startEligible=not reason or (reason=="practiceProgressUnknown" and not r.needsProgress and not r.unknown)
     if fromParty and ranked and r.startEligible then reason=nil end
-    if not reason and not fromParty and not D.atEntrance(r) then reason="practiceEntrance" end
+    if not reason and not fromParty and not startLocationAllowed(r,pull,present,total) then reason="practiceEntrance" end
     if not reason and not ranked then reason="practicePartyStart" end
     r.practiceReason=reason
     r.pull=pull
@@ -439,7 +490,7 @@ local function startRun(pull)
     local present,total=D.partyPresent()
     if not pull and present~=total then return end
     local stamp=now()
-    begin(r,stamp,true,false,pull)
+    begin(r,stamp,true,false,pull,present,total)
     if total>1 then
         r.announcer=UnitGUID("player")
         D.sendPartyStart(map,stamp,r.fresh,pull)
@@ -458,7 +509,7 @@ local function firstPull(r)
     if not r.start then r.earlyFight=true end
 end
 
-function D.receivePartyStart(map,stamp,ranked,senderGUID,pull)
+function D.receivePartyStart(map,stamp,ranked,senderGUID,pull,senderUnit)
     local r=DungeonChromieSession
     if not r or r.done or r.outside or map~=r.map or not stamp or stamp~=math.floor(stamp) or
         stamp<r.enteredAt or stamp>now()+1 or now()-stamp>10 then return end
@@ -481,8 +532,12 @@ function D.receivePartyStart(map,stamp,ranked,senderGUID,pull)
         end
         return
     end
-    local present,total=D.partyPresent()
-    if pull or present==total then
+    local nearby=pull or (senderUnit and withinPartyRadius(senderUnit))
+    if not nearby and not senderUnit then
+        local present,total=D.partyPresent()
+        nearby=present==total
+    end
+    if nearby then
         r.announcer=senderGUID
         begin(r,stamp,ranked,true,pull)
     end

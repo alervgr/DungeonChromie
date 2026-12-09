@@ -586,7 +586,7 @@ C_Timer.NewTicker(.25,function()
         local present,total=D.partyPresent()
         local ready=present==total
         if ready then
-            local block=D.startBlock(r)
+            local block=D.startBlock(r,present,total)
             notice=notice or L[block]
             start.caption:SetText(notice and L.practiceShort or L.startRun)
         else

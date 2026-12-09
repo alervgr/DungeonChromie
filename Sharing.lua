@@ -170,7 +170,7 @@ local function receive(msg,ch,sender)
             if name and (sender==name or (realm and sender==name.."-"..realm)) then
                 local r=DungeonChromieSession
                 if op=="GO" then
-                    D.receivePartyStart(tonumber(t),tonumber(a),b=="1",UnitGUID(unit),c=="PULL")
+                    D.receivePartyStart(tonumber(t),tonumber(a),b=="1",UnitGUID(unit),c=="PULL",unit)
                 elseif op=="JOIN" then
                     if r and r.pull and r.start and not r.done and not r.outside and not r.changed
                         and not r.lateJoin and r.map==tonumber(t) and tonumber(a) and r.start<=tonumber(a) then
