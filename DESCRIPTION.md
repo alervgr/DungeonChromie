@@ -4,9 +4,9 @@ Track dungeon runs in **World of Warcraft: Forever** and race the fastest group 
 
 ## Running a dungeon
 
-On a fresh visit, the first attack between a dungeon enemy and a party member or pet starts the shared clock, even if some players are still at the entrance. Late arrivals can sync to the original start time.
+On entry, the timer panel shows the fastest known clear when a record is available and lets you know it is waiting for combat. You can buff, summon, and get ready. The shared clock starts automatically when the addon detects the first attack between a dungeon enemy and a party member or pet, or when a boss encounter begins.
 
-To start manually before combat, gather everyone within **50 yards of the player clicking Start**. The entrance area extends **100 yards from the portal**. If the addon saw the starter enter a fresh, known dungeon, you can also regroup farther inside and start there. When WoW hides exact distances, move closer until the panel counts everyone. Keep the same party through the final boss to earn group and individual credit. The timer shows the reason for practice runs.
+On a fresh visit, the first pull counts even if some players are still at the entrance. Late arrivals can sync to the original start time. Keep the same party through the final boss to earn group and individual credit. The timer shows the reason for practice runs.
 
 As each boss falls, the timer shows its portrait, your elapsed time, and how far ahead of or behind the record you are when a matching split is available. The clock stops at the final boss and includes travel, wipes, and optional encounters.
 

@@ -145,7 +145,7 @@ local function choose(key)
     end
     r.key=key
     r.target=D.board(key)[1]
-    if r.start and D.requestRecord then D.requestRecord(key,r.target) end
+    if D.requestRecord then D.requestRecord(key,r.target) end
     D.selected=key
     if D.refresh then D.refresh() end
 end
@@ -155,7 +155,7 @@ function D.raceRoute(key,route,signature)
     r.route,r.signature=route,signature
     r.delta=nil
     r.target=D.board(key,route,signature)[1]
-    if r.start then D.requestRecord(key,r.target,route,signature) end
+    D.requestRecord(key,r.target,route,signature)
     D.refresh()
 end
 function D.chooseWing(key)
@@ -172,8 +172,6 @@ local function groupKey(list)
     table.sort(ids)
     return table.concat(ids,",")
 end
-
-local partyRadiusSquared=50^2
 
 local function readable(value)
     return not issecretvalue or not issecretvalue(value)
@@ -210,47 +208,6 @@ end
 local function floorPosition(unit)
     local ok,pos=pcall(readFloorPosition,unit or "player")
     if ok then return pos end
-end
-
--- Prefer a measured distance. If the instance hides coordinates, a positive
--- friendly range or follow check can still confirm a nearby party member.
-local function withinPartyRadius(unit)
-    if not UnitGUID(unit) then return false end
-    if UnitDistanceSquared then
-        local ok,distance,checked=pcall(UnitDistanceSquared,unit)
-        if ok and readable(checked) and checked and readable(distance) and
-            type(distance)=="number" and distance>=0 then
-            return distance<=partyRadiusSquared
-        end
-    end
-    local x,y,z,map=worldPosition("player")
-    local u,v,w,otherMap=worldPosition(unit)
-    if x and u and map and otherMap then
-        if map~=otherMap then return false end
-        local dz=type(z)=="number" and type(w)=="number" and z-w or 0
-        return (x-u)^2+(y-v)^2+dz^2<=partyRadiusSquared
-    end
-    if UnitInRange then
-        local ok,near,checked=pcall(UnitInRange,unit)
-        if ok and readable(checked) and checked and readable(near) and near then return true end
-    end
-    if CheckInteractDistance then
-        local ok,near=pcall(CheckInteractDistance,unit,4)
-        if ok and readable(near) and near then return true end
-    end
-    local player=floorPosition()
-    local member=floorPosition(unit)
-    return player and member and player.id==member.id and
-        (player.x-member.x)^2+(player.y-member.y)^2<=partyRadiusSquared
-end
-
-function D.partyPresent()
-    local total=GetNumSubgroupMembers()+1
-    local present=1
-    for i=1,total-1 do
-        if withinPartyRadius("party"..i) then present=present+1 end
-    end
-    return present,total
 end
 
 -- Ordinary dungeons can report no lockout counters (0/0). Keep unknown
@@ -377,40 +334,23 @@ function D.atEntrance(r)
     return not r.moved or (r.travel~=nil and r.travel<=entranceRadius)
 end
 
-local function progressBlock(r,pull)
+local function progressBlock(r)
     updateProgress(r)
     if r.bossKilled or #r.splits>0 then return "practiceBossKilled" end
-    -- A transient combat flag can cross the portal. Only confirmed attacks
-    -- and encounters invalidate the whole visit.
-    if r.earlyFight or (not pull and r.combatPending) then return "practiceCombat" end
-    if not pull and UnitAffectingCombat then
-        for i=0,GetNumSubgroupMembers() do
-            local unit=i==0 and "player" or "party"..i
-            if (i==0 or withinPartyRadius(unit)) and UnitAffectingCombat(unit) then
-                return "practiceCombat"
-            end
-        end
-    end
+    if r.earlyFight then return "practiceCombat" end
     if not r.cleanProgress and (r.loadedInside~=false or r.needsProgress or r.unknown) then
         return "practiceProgressUnknown"
     end
 end
 
-local function startLocationAllowed(r,pull,present,total)
-    -- A witnessed first pull timestamps the run even when the tank is ahead.
-    -- For a manual start farther inside, use the starter as the party anchor.
-    if r.loadedInside==false and not r.unknown then
-        if pull then return true end
-        if not total then present,total=D.partyPresent() end
-        if total>1 and present==total then return true end
-    end
-    return D.atEntrance(r)
+local function startLocationAllowed(r)
+    return (r.loadedInside==false and not r.unknown) or D.atEntrance(r)
 end
 
-function D.startBlock(r,present,total)
+function D.startBlock(r)
     local reason=progressBlock(r)
     if reason then return reason end
-    if not startLocationAllowed(r,false,present,total) then return "practiceEntrance" end
+    if not startLocationAllowed(r) then return "practiceEntrance" end
 end
 
 function D.canStartRanked(r)
@@ -450,16 +390,16 @@ function D.levelNotice(r)
     if level>cap then return D.L.levelPractice:format(level,cap) end
 end
 
-local function begin(r,stamp,ranked,fromParty,pull,present,total)
+local function begin(r,stamp,ranked,fromParty)
     local reason
-    if not r.lateJoin then reason=progressBlock(r,pull) end
-    -- Accept a nearby starter's entrance evidence on a freshly loaded client.
+    if not r.lateJoin then reason=progressBlock(r) end
+    -- Accept the party's witnessed pull on a freshly loaded client.
     r.startEligible=not reason or (reason=="practiceProgressUnknown" and not r.needsProgress and not r.unknown)
     if fromParty and ranked and r.startEligible then reason=nil end
-    if not reason and not fromParty and not startLocationAllowed(r,pull,present,total) then reason="practiceEntrance" end
+    if not reason and not fromParty and not startLocationAllowed(r) then reason="practiceEntrance" end
     if not reason and not ranked then reason="practicePartyStart" end
     r.practiceReason=reason
-    r.pull=pull
+    r.pull=true
     r.start=stamp
     r.deaths,r.dead=0,{}
     r.members=members()
@@ -482,34 +422,22 @@ local function announceStart(r)
     D.announceParty("start",L.partyStarted:format(r.key and D.byKey[r.key].name or r.zone))
 end
 
-local function startRun(pull)
-    local r=DungeonChromieSession
+local function firstPull(r)
     if not r or r.start or r.done or r.outside then return end
     local name,kind,_,_,_,_,_,map=GetInstanceInfo()
     if kind~="party" or IsInRaid() or name~=r.zone or map~=r.map then return end
-    local present,total=D.partyPresent()
-    if not pull and present~=total then return end
     local stamp=now()
-    begin(r,stamp,true,false,pull,present,total)
-    if total>1 then
+    begin(r,stamp,true,false)
+    if GetNumSubgroupMembers()>0 then
         r.announcer=UnitGUID("player")
-        D.sendPartyStart(map,stamp,r.fresh,pull)
+        D.sendPartyStart(map,stamp,r.fresh)
         -- Let simultaneous start messages settle before posting in visible chat.
         C_Timer.After(1,function() if not r.done then announceStart(r) end end)
     end
 end
 
-function D.startRun()
-    startRun(false)
-end
-
-local function firstPull(r)
-    if r.start or r.earlyFight then return end
-    startRun(true)
-    if not r.start then r.earlyFight=true end
-end
-
-function D.receivePartyStart(map,stamp,ranked,senderGUID,pull,senderUnit)
+function D.receivePartyStart(map,stamp,ranked,senderGUID,pull)
+    if not pull then return end
     local r=DungeonChromieSession
     if not r or r.done or r.outside or map~=r.map or not stamp or stamp~=math.floor(stamp) or
         stamp<r.enteredAt or stamp>now()+1 or now()-stamp>10 then return end
@@ -517,7 +445,7 @@ function D.receivePartyStart(map,stamp,ranked,senderGUID,pull,senderUnit)
         if senderGUID and (stamp<r.start or (stamp==r.start and r.announcer and senderGUID<r.announcer)) then
             r.announcer=senderGUID
         end
-        -- Crossed clicks converge on the first server second. Never reset a running clock.
+        -- Use the earliest pull observed by the party.
         if stamp<r.start and r.startEligible~=nil then
             local offset=r.start-stamp
             r.start=stamp
@@ -532,15 +460,8 @@ function D.receivePartyStart(map,stamp,ranked,senderGUID,pull,senderUnit)
         end
         return
     end
-    local nearby=pull or (senderUnit and withinPartyRadius(senderUnit))
-    if not nearby and not senderUnit then
-        local present,total=D.partyPresent()
-        nearby=present==total
-    end
-    if nearby then
-        r.announcer=senderGUID
-        begin(r,stamp,ranked,true,pull)
-    end
+    r.announcer=senderGUID
+    begin(r,stamp,ranked,true)
 end
 -- Late arrivals display the original clock. The clients present at the pull
 -- publish the complete splits and death count when the run finishes.
@@ -554,7 +475,7 @@ function D.joinPull(map,stamp,ranked,sender,entry,deaths)
         for _,split in ipairs(r.splits) do split.at=split.at+r.start-stamp end
         r.start=stamp
     else
-        begin(r,stamp,ranked,true,true)
+        begin(r,stamp,ranked,true)
     end
     r.announcer=sender
     r.fresh=ranked
@@ -583,7 +504,6 @@ local function zone()
             -- A pending visit saved by 1.5.0 has no trusted portal provenance.
             r.loadedInside=not r.fresh
         end
-        if crossed then r.combatPending=nil end
         r.outside=nil
         if crossed and not r.start then
             r.loadedInside=false
@@ -783,7 +703,7 @@ end
 for _,e in ipairs({"ADDON_LOADED","PLAYER_ENTERING_WORLD","ZONE_CHANGED_NEW_AREA","GROUP_ROSTER_UPDATE",
     "INSTANCE_ENCOUNTER_ENGAGE_UNIT","ENCOUNTER_START","ENCOUNTER_END","COMBAT_LOG_EVENT_UNFILTERED",
     "TRAIT_CONFIG_UPDATED","ACTIVE_PLAYER_SPECIALIZATION_CHANGED","PLAYER_TALENT_UPDATE",
-    "PLAYER_STARTED_MOVING","PLAYER_STOPPED_MOVING","PLAYER_REGEN_DISABLED","UNIT_FLAGS","UNIT_HEALTH","PLAYER_DEAD","PLAYER_ALIVE","PLAYER_UNGHOST","CHAT_MSG_SYSTEM","BOSS_KILL","INSPECT_READY","PLAYER_REGEN_ENABLED"}) do
+    "PLAYER_STARTED_MOVING","PLAYER_STOPPED_MOVING","UNIT_FLAGS","UNIT_HEALTH","PLAYER_DEAD","PLAYER_ALIVE","PLAYER_UNGHOST","CHAT_MSG_SYSTEM","BOSS_KILL","INSPECT_READY","PLAYER_REGEN_ENABLED"}) do
     if e~="COMBAT_LOG_EVENT_UNFILTERED" or CombatLogGetCurrentEventInfo then
         pcall(events.RegisterEvent,events,e)
     end
@@ -805,12 +725,8 @@ events:SetScript("OnEvent",function(_,event,...)
     elseif event=="PLAYER_STARTED_MOVING" or event=="PLAYER_STOPPED_MOVING" then
         local r=DungeonChromieSession
         if r then trackMovement(r,event) end
-    elseif event=="PLAYER_REGEN_DISABLED" or event=="PLAYER_REGEN_ENABLED" then
-        local r=DungeonChromieSession
-        if r and not r.outside and not r.start and not UnitAffectingCombat then
-            r.combatPending=event=="PLAYER_REGEN_DISABLED" or nil
-        end
-        if event=="PLAYER_REGEN_ENABLED" and not next(encounters) then bossUnits={} end
+    elseif event=="PLAYER_REGEN_ENABLED" and not next(encounters) then
+        bossUnits={}
     elseif event=="CHAT_MSG_SYSTEM" then
         local msg=...
         if outside and INSTANCE_RESET_SUCCESS and type(msg)=="string" then

@@ -563,7 +563,11 @@ bossName:SetWordWrap(true)
 local delta=label(hud,"GameFontHighlightSmall",208,-78)
 delta:SetWidth(64)
 delta:SetJustifyH("RIGHT")
-local start=button(hud,L.startRun,12,-30,180,D.startRun)
+local waitingRecord=label(hud,"GameFontNormal",12,-31)
+local waitingHint=label(hud,"GameFontHighlightSmall",12,-53)
+waitingHint:SetWidth(261)
+waitingHint:SetWordWrap(true)
+waitingHint:SetText(L.firstCombat)
 local dismiss=CreateFrame("Button",nil,hud,"UIPanelCloseButton")
 dismiss:SetPoint("TOPRIGHT",-2,-2)
 dismiss:SetScript("OnClick",function()
@@ -583,21 +587,12 @@ C_Timer.NewTicker(.25,function()
     local pending=r.start==nil
     local notice=D.levelNotice(r)
     if pending then
-        local present,total=D.partyPresent()
-        local ready=present==total
-        if ready then
-            local block=D.startBlock(r,present,total)
-            notice=notice or L[block]
-            start.caption:SetText(notice and L.practiceShort or L.startRun)
-        else
-            notice=nil
-            start.caption:SetText(L.waitParty:format(present,total))
-        end
-        start:SetEnabled(ready)
+        notice=notice or L[D.startBlock(r)]
     else
         notice=notice or L[r.practiceReason] or (r.changed and L.groupChanged)
     end
-    start:SetShown(pending)
+    waitingRecord:SetShown(pending and r.key~=nil)
+    waitingHint:SetShown(pending)
     dismiss:SetShown(pending)
     timer:SetShown(not pending)
     target:SetShown(not pending)
@@ -609,12 +604,19 @@ C_Timer.NewTicker(.25,function()
         correction.caption:SetText(L.correctWing:format(D.byKey[r.wingFinish.key].name))
     end
     if pending then
+        local hintOffset=r.key and 53 or 31
+        if r.key then
+            waitingRecord:SetText(r.target and (L.record.." "..D.clock(r.target.total)) or L.noRecord)
+        end
+        waitingHint:ClearAllPoints()
+        waitingHint:SetPoint("TOPLEFT",12,-hintOffset)
+        local statusOffset=hintOffset+(waitingHint:GetStringHeight() or 14)+6
         status:ClearAllPoints()
-        status:SetPoint("TOPLEFT",12,-58)
-        status:SetText(notice or r.key and L.objective:format(D.finishBosses[r.key]) or
+        status:SetPoint("TOPLEFT",12,-statusOffset)
+        status:SetText(notice or (r.key and L.objective:format(D.finishBosses[r.key])) or
             (r.unknown and L.pickWing or L.autoWing))
         bossFace:Hide()
-        hud:SetHeight(68+(status:GetStringHeight() or 14))
+        hud:SetHeight(statusOffset+(status:GetStringHeight() or 14)+10)
         return
     end
     local last=r.splits[#r.splits]

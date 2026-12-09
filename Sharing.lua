@@ -38,13 +38,12 @@ C_Timer.NewTicker(0.18,function()
         or result==(codes.AddOnMessageLockdown or 11)) then return end
     table.remove(queue,1)
 end)
-function D.sendPartyStart(map,stamp,ranked,pull)
+function D.sendPartyStart(map,stamp,ranked)
     -- Bypass the history queue so the other timers start together.
     local ch=partyChannel()
     if ch and comm then
         local flag=ranked and 1 or 0
-        local message=table.concat({"GO",map,stamp,flag},"\t")
-        if pull then message=message.."\tPULL" end
+        local message=table.concat({"GO",map,stamp,flag,"PULL"},"\t")
         local ok,result=pcall(comm.SendAddonMessage,prefix,message,ch)
         if not ok or (result and result~=0) then
             table.insert(queue,1,{ch,message})
@@ -170,7 +169,7 @@ local function receive(msg,ch,sender)
             if name and (sender==name or (realm and sender==name.."-"..realm)) then
                 local r=DungeonChromieSession
                 if op=="GO" then
-                    D.receivePartyStart(tonumber(t),tonumber(a),b=="1",UnitGUID(unit),c=="PULL",unit)
+                    D.receivePartyStart(tonumber(t),tonumber(a),b=="1",UnitGUID(unit),c=="PULL")
                 elseif op=="JOIN" then
                     if r and r.pull and r.start and not r.done and not r.outside and not r.changed
                         and not r.lateJoin and r.map==tonumber(t) and tonumber(a) and r.start<=tonumber(a) then

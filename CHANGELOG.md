@@ -1,5 +1,10 @@
 # DungeonChromie
 
+## 1.9.1-beta1
+
+- Removed the manual Start button. The first detected attack involving the party and a dungeon enemy, or the start of a boss encounter, now starts every run automatically.
+- The timer panel shows the fastest known clear when available and tells the party it is waiting for the first combat.
+
 ## 1.9.0-beta1
 
 - Expanded the entrance radius to 100 yards. After a witnessed entry into a fresh dungeon, the party can start farther inside with everyone within 50 yards of the player clicking Start.

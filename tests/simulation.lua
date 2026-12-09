@@ -3,13 +3,14 @@ local frames,tickers,messages={}, {}, {}
 local env={clock=1000,map=289,name="Scholomance",kind="party",group=1,guild=true}
 local D={}
 function CombatLogGetCurrentEventInfo()
-    return env.clock,"SWING_DAMAGE",false,env.attacker,nil,nil,nil,env.victim
+    return env.clock,env.combatEvent or "SWING_DAMAGE",false,env.attacker,nil,nil,nil,env.victim
 end
 function GetServerTime() return env.clock end
 GetTime=GetServerTime
 function GetInstanceInfo() return env.name,env.kind,0,"",5,nil,nil,env.map end
 function UnitGUID(u)
     if u=="player" then return "Player-1-A" end
+    if u=="pet" then return env.pet end
     if u=="party1" and env.group>0 then return "Player-1-"..env.group end
     if env.size and u:match("^party[234]$") then return "Player-"..u end
 end
@@ -116,11 +117,16 @@ env.clock=900
 leave()
 enter()
 tickers[.25]()
-local startButton
-for _,f in ipairs(frames) do
-    if rawget(f,"caption") and f.caption.text==D.L.startRun then startButton=f end
+local function attack()
+    env.attacker,env.victim=UnitGUID("player"),"Creature-0-0-0-0-123-1"
+    event("COMBAT_LOG_EVENT_UNFILTERED")
 end
-assert(startButton and startButton:IsShown())
+local function waiting()
+    local hint=hudField(D.L.firstCombat,"text")
+    return not DungeonChromieSession.start and hint and hint:IsShown()
+end
+assert(waiting() and hudField(D.L.noRecord,"text"):IsShown())
+assert(D.startRun==nil)
 -- A kill alone cannot start a retroactive run.
 event("BOSS_KILL",2801,"Gandling")
 event("GROUP_ROSTER_UPDATE")
@@ -130,9 +136,9 @@ leave()
 assert(DungeonChromieSession.outside)
 env.clock=1000
 enter()
-startButton:OnClick()
+attack()
 env.clock=1001
-startButton:OnClick()
+attack()
 assert(DungeonChromieSession.start==1000)
 enter()
 assert(DungeonChromieSession.key=="scholo")
@@ -174,7 +180,9 @@ leave()
 env.group=2
 env.clock=1200
 enter()
-startButton:OnClick()
+tickers[.25]()
+assert(waiting() and hudField(D.L.record.." "..D.clock(first.total),"text"):IsShown())
+attack()
 tickers[.25]()
 assert(not timerFace:IsShown())
 assert(DungeonChromieSession.target==first)
@@ -335,13 +343,13 @@ enter()
 assert(not DungeonChromieSession.key)
 D.chooseWing("smlib")
 assert(not DungeonChromieSession.start)
-startButton:OnClick()
+attack()
 kill(447,"Doan",55)
 assert(#D.board("smlib",true)==1)
 leave()
 env.map,env.name=3065,"Lokalisierter Name"
 enter()
-startButton:OnClick()
+attack()
 kill(3496,"Durgen",60)
 assert(#D.board("than",true)==1)
 print("OK: catalog, tracking, wipes, reload, re-entry, group changes, target, points, UI, sharing and wings")
@@ -358,7 +366,8 @@ for _,d in ipairs(D.catalog) do
         env.group=attempt
         enter()
         if d.family then D.chooseWing(d.key) end
-        startButton:OnClick()
+        -- The second clear opens directly on the boss encounter.
+        if attempt==1 then attack() end
         local r=DungeonChromieSession
         assert(r.key==d.key,d.key)
         if attempt==1 then assert(not r.target,d.key)
@@ -414,7 +423,7 @@ local withJandice=attempt("with-jandice",180,{"n10503","n1853"})
 local filter=D.routeSignature(withJandice)
 D.save(withJandice)
 D.raceRoute("scholo",nil,filter)
-startButton:OnClick()
+attack()
 assert(DungeonChromieSession.target==withJandice)
 D.save(attempt("skip",65,{"e2801"}))
 assert(DungeonChromieSession.target==withJandice)
@@ -428,7 +437,7 @@ assert(#D.board("scholo",nil,filter)==2)
 assert(D.board("scholo",nil,filter)[1]==quicker)
 print("OK: equivalent boss sets, live record updates and a different finish route")
 
--- Combat before the start makes the visit practice.
+-- Missing the first boss kill prevents a later ranked start.
 local function nextVisit()
     leave()
     env.clock=env.clock+120
@@ -439,13 +448,13 @@ local entry=DungeonChromieSession.enteredAt
 event("BOSS_KILL",2804,"Jandice")
 env.clock=entry+1440
 event("PLAYER_ENTERING_WORLD",false,true)
-D.startRun()
+attack()
 assert(DungeonChromieSession.start==entry+1440 and not DungeonChromieSession.fresh)
 kill(2801,"Gandling",60)
 local ranked=#D.board("scholo")
 local function practice()
     assert(not DungeonChromieSession.fresh)
-    D.startRun()
+    attack()
     kill(2801,"Gandling",40)
     assert(#D.board("scholo")==ranked)
 end
@@ -455,8 +464,8 @@ practice()
 env.defeated=0
 env.far=true
 nextVisit()
-D.startRun()
-assert(not DungeonChromieSession.start)
+tickers[.25]()
+assert(waiting())
 env.far=false
 DungeonChromieSession=nil
 event("PLAYER_ENTERING_WORLD",false,true)
@@ -479,18 +488,16 @@ env.away={party3=true,party4=true}
 DungeonChromieSession=nil
 nextVisit()
 tickers[.25]()
-assert(startButton.caption.text==D.L.waitParty:format(3,5))
-D.startRun()
-assert(not DungeonChromieSession.start)
+assert(waiting())
 leave()
 env.clock=env.clock+600
 enter()
 env.away={party4=true}
 tickers[.25]()
-assert(startButton.caption.text==D.L.waitParty:format(4,5))
+assert(waiting())
 env.away=nil
 env.clock=env.clock+300
-D.startRun()
+attack()
 local stamp=env.clock
 local before=#chat
 for _,cb in ipairs(after) do cb() end
@@ -514,21 +521,21 @@ assert(found)
 nextVisit()
 env.leader="party1"
 env.clock=env.clock+8
-local clicked=env.clock
-D.startRun()
-assert(DungeonChromieSession.start==clicked)
+local firstHit=env.clock
+attack()
+assert(DungeonChromieSession.start==firstHit)
 local roster=DungeonChromieSession.members
 env.clock=env.clock+1
-D.startRun()
+attack()
 local function signal(sender,stamp)
-    event("CHAT_MSG_ADDON","DChromieParty1","GO\t289\t"..stamp.."\t1","PARTY",sender)
+    event("CHAT_MSG_ADDON","DChromieParty1","GO\t289\t"..stamp.."\t1\tPULL","PARTY",sender)
 end
-signal("outsider-Realm",clicked-2)
-assert(DungeonChromieSession.start==clicked)
+signal("outsider-Realm",firstHit-2)
+assert(DungeonChromieSession.start==firstHit)
 local beforeCrossed=#chat
-signal("party2-Realm",clicked-1)
-signal("party1-Realm",clicked+1)
-assert(DungeonChromieSession.start==clicked-1 and DungeonChromieSession.members==roster)
+signal("party2-Realm",firstHit-1)
+signal("party1-Realm",firstHit+1)
+assert(DungeonChromieSession.start==firstHit-1 and DungeonChromieSession.members==roster)
 DungeonChromieDB.partyRuns={}
 kill(2801,"Gandling",10)
 for _,cb in ipairs(after) do cb() end
@@ -544,9 +551,9 @@ kill(2801,"Gandling",10)
 env.leader=nil
 nextVisit()
 event("PLAYER_STARTED_MOVING")
-D.startRun()
+attack()
 assert(DungeonChromieSession.fresh)
-print("OK: 3/5, summoning, 4/5, buffs, shared leader start, entrance guard and group finish")
+print("OK: 3/5, summoning, 4/5, buffs, shared first combat, entrance guard and group finish")
 
 DungeonChromieDB.partyRuns={}
 local function addTime(group,seconds,boss)
@@ -607,7 +614,7 @@ local count=#chat
 DungeonChromieDB.partyRuns={}
 DungeonChromieSession=nil
 nextVisit()
-D.startRun()
+attack()
 kill(2804,"Jandice",30)
 kill(2801,"Gandling",40)
 assert(#chat==count and #D.board("scholo")==1 and #D.scores()==5)
@@ -618,13 +625,13 @@ print("OK: independent party notices, persistence, re-enabling, silent ranked fi
 leave()
 env.map,env.name=189,"Scarlet Monastery"
 enter()
-D.startRun()
+attack()
 assert(not DungeonChromieSession.key)
 kill(448,"Herod",45)
 assert(DungeonChromieSession.done and DungeonChromieSession.key=="smarm")
 nextVisit()
 D.chooseWing("smlib")
-D.startRun()
+attack()
 kill(448,"Herod",42)
 assert(not DungeonChromieSession.done and DungeonChromieSession.wingFinish.key=="smarm")
 env.clock=env.clock+15
@@ -633,7 +640,7 @@ local corrected=D.board("smarm")[1]
 assert(DungeonChromieSession.done and corrected.total==42 and #corrected.splits==1)
 nextVisit()
 D.chooseWing("smarm")
-D.startRun()
+attack()
 DungeonChromieSession.target={splits={{id="n3975",name="Other locale",at=50}}}
 kill(448,"Herod",48)
 assert(DungeonChromieSession.delta==-2)
@@ -654,8 +661,8 @@ local function loadInside()
     tickers[.25]()
 end
 loadInside()
-assert(startButton.caption.text==D.L.startRun)
-D.startRun()
+assert(waiting())
+attack()
 assert(DungeonChromieSession.fresh)
 kill(3409,"Blazeroar",42)
 assert(D.board("alcaz")[1].total==42)
@@ -665,25 +672,25 @@ DungeonChromieSession.loadedInside=nil
 enter()
 assert(DungeonChromieSession.loadedInside and not D.canStartRanked(DungeonChromieSession))
 loadInside()
-assert(startButton.caption.text==D.L.practiceShort)
-D.startRun()
+assert(waiting() and hudField(D.L.practiceEntrance,"text"):IsShown())
+attack()
 assert(not DungeonChromieSession.fresh)
 px=100
 env.defeated=1
 loadInside()
-D.receivePartyStart(2994,env.clock,true,"Player-1-A")
+D.receivePartyStart(2994,env.clock,true,"Player-1-A",true)
 assert(not DungeonChromieSession.fresh)
 env.defeated=0
 env.bossCount=0
 loadInside()
-assert(startButton.caption.text==D.L.practiceShort)
+assert(waiting() and hudField(D.L.practiceProgressUnknown,"text"):IsShown())
 env.bossCount=5
 tickers[.25]()
-assert(startButton.caption.text==D.L.startRun)
+assert(waiting())
 UnitPosition=nil
 loadInside()
-assert(startButton.caption.text==D.L.practiceShort)
-D.receivePartyStart(2994,env.clock,true,"Player-1-A")
+assert(waiting() and hudField(D.L.practiceEntrance,"text"):IsShown())
+D.receivePartyStart(2994,env.clock,true,"Player-1-A",true)
 assert(DungeonChromieSession.fresh)
 print("OK: ranked inside start, entrance evidence, boss progress and nearby shared start")
 
@@ -704,7 +711,7 @@ env.bossCount=0
 enter()
 assert(D.canStartRanked(DungeonChromieSession))
 tickers[.25]()
-assert(startButton.caption.text==D.L.startRun)
+assert(waiting())
 event("PLAYER_STARTED_MOVING")
 floorX=0.51
 env.bossCount=5
@@ -720,8 +727,8 @@ env.defeated=1
 assert(not D.canStartRanked(DungeonChromieSession))
 env.defeated,env.bossCount=0,0
 tickers[.25]()
-assert(startButton.caption.text==D.L.practiceShort and hudField(D.L.practiceBossKilled,"text"))
-D.receivePartyStart(2994,env.clock,true,"Player-1-A")
+assert(waiting() and hudField(D.L.practiceBossKilled,"text"):IsShown())
+D.receivePartyStart(2994,env.clock,true,"Player-1-A",true)
 assert(not DungeonChromieSession.fresh and DungeonChromieSession.practiceReason=="practiceBossKilled")
 
 -- A fresh portal crossing can start even when the game never supplies a
@@ -729,16 +736,17 @@ assert(not DungeonChromieSession.fresh and DungeonChromieSession.practiceReason=
 leave()
 DungeonChromieSession=nil
 enter()
-D.startRun()
+attack()
 assert(DungeonChromieSession.fresh and not DungeonChromieSession.practiceReason)
 loadInside()
 assert(D.startBlock(DungeonChromieSession)=="practiceProgressUnknown")
-D.receivePartyStart(2994,env.clock,true,"Player-1-A")
+D.receivePartyStart(2994,env.clock,true,"Player-1-A",true)
 assert(DungeonChromieSession.fresh)
 loadInside()
 event("PLAYER_REGEN_DISABLED")
-D.receivePartyStart(2994,env.clock,true,"Player-1-A")
-assert(not DungeonChromieSession.fresh and DungeonChromieSession.practiceReason=="practiceCombat")
+assert(not DungeonChromieSession.start)
+D.receivePartyStart(2994,env.clock,true,"Player-1-A",true)
+assert(DungeonChromieSession.fresh)
 env.bossCount=5
 print("OK: delayed boss progress and floor-specific entrance distance")
 
@@ -774,14 +782,14 @@ env.map,env.name=34,"The Stockade"
 env.partnerLevel=50
 nextVisit()
 tickers[.25]()
-assert(startButton.caption.text==D.L.practiceShort)
+assert(waiting() and hudField(D.L.levelPractice:format(50,32),"text"):IsShown())
 assert(D.levelNotice(DungeonChromieSession)==D.L.levelPractice:format(50,32))
-D.startRun()
+attack()
 env.partnerLevel=32
 kill(2760,"Thredd",20)
 assert(not next(DungeonChromieDB.partyRuns))
 nextVisit()
-D.startRun()
+attack()
 env.partnerLevel=33
 kill(2760,"Thredd",40)
 assert(#D.board("stock")==1 and D.board("stock")[1].total==40)
@@ -796,13 +804,13 @@ assert(D.board("stock")[1]==stock and #D.scores()==#stock.members)
 assert(D.scoreTarget("stock",nil,route)==1200)
 env.map,env.name,env.partnerLevel=189,"Scarlet Monastery",42
 nextVisit()
-D.startRun()
+attack()
 assert(not DungeonChromieSession.key)
 kill(447,"Doan",22)
 assert(#D.board("smlib")==0)
 nextVisit()
 D.chooseWing("smlib")
-D.startRun()
+attack()
 kill(448,"Herod",23)
 D.confirmWing()
 assert(#D.board("smarm")==1)
@@ -847,12 +855,12 @@ do
     env.map,env.name,env.partnerLevel=289,"Scholomance",32
     enter()
     tickers[.25]()
-    assert(startButton.caption.text==D.L.startRun)
-    D.startRun()
+    assert(waiting())
+    attack()
     kill(2801,"Gandling",35)
     nextVisit()
     assert(D.startBlock(DungeonChromieSession)=="practiceProgressUnknown")
-    D.receivePartyStart(289,env.clock,true,"Player-1-A")
+    D.receivePartyStart(289,env.clock,true,"Player-1-A",true)
     assert(not DungeonChromieSession.fresh)
     leave()
     event("CHAT_MSG_SYSTEM","Scholomance reset")
@@ -882,8 +890,8 @@ do
     walk(2)
     env.clock=env.clock+600
     tickers[.25]()
-    assert(startButton.caption.text==D.L.startRun)
-    D.startRun()
+    assert(waiting())
+    attack()
     assert(DungeonChromieSession.fresh)
     kill(3409,"Blazeroar",41)
     assert(D.board("alcaz")[1].total==41)
@@ -899,7 +907,7 @@ do
     UnitPosition=function() return 100,200 end
     assert(D.canStartRanked(DungeonChromieSession))
     event("PLAYER_REGEN_DISABLED")
-    assert(D.startBlock(DungeonChromieSession)=="practiceCombat")
+    assert(not DungeonChromieSession.start and D.canStartRanked(DungeonChromieSession))
     UnitPosition=nil
     loadInside()
     assert(not D.atEntrance(DungeonChromieSession))
@@ -934,7 +942,7 @@ do
     step(2)
     env.clock=env.clock+900
     tickers[.25]()
-    assert(startButton.caption.text==D.L.startRun)
+    assert(waiting())
     step(8)
     assert(D.atEntrance(DungeonChromieSession))
     step(1)
@@ -945,7 +953,7 @@ do
     function UnitAffectingCombat(unit) return unit==env.fighting end
     env.fighting="party1"
     event("UNIT_FLAGS","party1")
-    assert(D.startBlock(DungeonChromieSession)=="practiceCombat")
+    assert(not DungeonChromieSession.start and D.canStartRanked(DungeonChromieSession))
     env.fighting=nil
     event("UNIT_FLAGS","party1")
     event("PLAYER_REGEN_DISABLED")
@@ -964,7 +972,7 @@ do
     assert(DungeonChromieSession.start==stamp and DungeonChromieSession.fresh)
     env.clock=stamp+1
     event("COMBAT_LOG_EVENT_UNFILTERED")
-    D.startRun()
+    attack()
     assert(DungeonChromieSession.start==stamp)
     DungeonChromieSession=nil
     nextVisit()
@@ -978,8 +986,8 @@ do
     DungeonChromieSession=nil
     nextVisit()
     env.far=true
-    D.startRun()
-    assert(not DungeonChromieSession.start)
+    tickers[.25]()
+    assert(waiting())
     env.attacker=UnitGUID("player")
     event("COMBAT_LOG_EVENT_UNFILTERED")
     local original=env.clock
@@ -991,7 +999,7 @@ do
     assert(DungeonChromieSession.start==original and DungeonChromieSession.fresh)
     assert(DungeonChromieSession.lateJoin and DungeonChromieSession.deaths==2)
     env.far=false
-    D.startRun()
+    attack()
     assert(DungeonChromieSession.start==original)
 end
 print("OK: portal and movement events alone, regrouping, travel limit, re-entry and combat")
@@ -1002,7 +1010,7 @@ DungeonChromieDB.partyRuns={}
 env.size=4
 env.away={party3=true,party4=true}
 nextVisit()
-assert(D.partyPresent()==3)
+assert(not DungeonChromieSession.start)
 env.attacker=UnitGUID("party1")
 event("COMBAT_LOG_EVENT_UNFILTERED")
 local pulledAt=env.clock
@@ -1010,92 +1018,46 @@ assert(DungeonChromieSession.fresh and DungeonChromieSession.start==pulledAt)
 env.clock=pulledAt+120
 env.away=nil
 event("GROUP_ROSTER_UPDATE")
-D.startRun()
+attack()
 kill(3409,"Blazeroar",41)
 local result=assert(D.board("alcaz")[1])
 assert(result.total==161 and #result.members==5 and #D.scores()==5)
 print("OK: 3/5 first attack, late arrivals and full party scoring")
 
--- The group gathers around the starter after walking away from the Sunken Temple portal.
+-- Sunken Temple follows the same automatic start rule as every dungeon.
 do
     env.map,env.name=109,"The Temple of Atal'Hakkar"
-    env.size,env.away,env.level,env.partnerLevel=4,nil,52,52
+    env.size,env.level,env.partnerLevel=4,52,52
     local x=1000
-    local distance={party1=42,party2=45,party3=49,party4=51}
-    function UnitDistanceSquared(unit)
-        local yards=distance[unit]
-        if yards then return yards*yards,true end
-        return nil,false
-    end
     function UnitPosition(unit)
         if unit=="player" then return x,200,0,109 end
     end
-    local function freshVisit()
-        DungeonChromieSession=nil
-        x=1000
-        nextVisit()
-        assert(DungeonChromieSession.key=="st")
-    end
-    freshVisit()
+    DungeonChromieSession=nil
+    nextVisit()
+    assert(DungeonChromieSession.key=="st")
     x=1100
     assert(D.atEntrance(DungeonChromieSession))
-    x=1101
+    x=1200
     assert(not D.atEntrance(DungeonChromieSession))
-    assert(D.partyPresent()==4)
-    startButton:OnClick()
-    assert(not DungeonChromieSession.start)
-    distance.party4=50
-    assert(D.partyPresent()==5)
+    env.away={party3=true,party4=true}
     tickers[.25]()
-    assert(startButton.caption.text==D.L.startRun)
-    startButton:OnClick()
-    assert(DungeonChromieSession.fresh and DungeonChromieSession.start==env.clock)
-
-    -- Gathering within 50 yards does not erase a boss kill witnessed before the start.
-    freshVisit()
-    x=1150
-    event("BOSS_KILL",457,"Atal'alarion")
-    assert(D.startBlock(DungeonChromieSession)=="practiceBossKilled")
-
-    -- The tank's client sees the first attack 150 yards from the door. The mage is still there.
-    freshVisit()
-    x=1150
-    distance.party4=150
-    assert(not D.atEntrance(DungeonChromieSession))
-    env.attacker,env.victim=UnitGUID("player"),"Creature-0-0-0-0-999-1"
+    assert(waiting())
     local firstAttack=env.clock
-    event("COMBAT_LOG_EVENT_UNFILTERED")
-    assert(DungeonChromieSession.start==firstAttack and DungeonChromieSession.fresh)
-    distance.party4=20
-    env.clock=firstAttack+80
-    D.startRun()
-    assert(DungeonChromieSession.start==firstAttack)
-
-    -- The two farthest party members may be 100 yards apart at the manual start.
-    -- From this receiver the sender is 50 yards away, and another member is 100 away.
-    freshVisit()
-    x=1150
-    distance.party1,distance.party4=50,100
-    env.clock=env.clock+15
-    local sharedStart=env.clock
-    distance.party1=51
-    event("CHAT_MSG_ADDON","DChromieParty1","GO\t109\t"..sharedStart.."\t1","PARTY","party1-Realm")
+    -- A manual message from an older client cannot change the waiting state.
+    event("CHAT_MSG_ADDON","DChromieParty1","GO\t109\t"..firstAttack.."\t1","PARTY","party1-Realm")
     assert(not DungeonChromieSession.start)
-    distance.party1=50
-    event("CHAT_MSG_ADDON","DChromieParty1","GO\t109\t"..sharedStart.."\t1","PARTY","party1-Realm")
-    assert(DungeonChromieSession.start==sharedStart and DungeonChromieSession.fresh)
-
-    -- Some instances only return party world positions. Ignore an unchecked zero,
-    -- measure all three axes and reject positions in another instance.
-    UnitDistanceSquared=function() return 0,false end
-    local otherMap=109
-    UnitPosition=function(unit)
-        if unit=="player" then return x,200,0,109 end
-        if unit=="party4" then return x,200,0,otherMap end
-        return x+30,200,40,109
-    end
-    assert(D.partyPresent()==5)
-    otherMap=289
-    assert(D.partyPresent()==4)
+    env.pet="Pet-0-0-0-0-456-1"
+    env.combatEvent="SPELL_MISSED"
+    env.attacker,env.victim=UnitGUID("pet"),"Creature-0-0-0-0-999-1"
+    event("COMBAT_LOG_EVENT_UNFILTERED")
+    env.pet,env.combatEvent=nil,nil
+    assert(DungeonChromieSession.start==firstAttack and DungeonChromieSession.fresh)
+    env.away=nil
+    env.clock=firstAttack+80
+    event("GROUP_ROSTER_UPDATE")
+    attack()
+    assert(DungeonChromieSession.start==firstAttack)
+    event("CHAT_MSG_ADDON","DChromieParty1","GO\t109\t"..(env.clock-1).."\t0","PARTY","party1-Realm")
+    assert(DungeonChromieSession.start==firstAttack and DungeonChromieSession.fresh)
 end
-print("OK: Sunken Temple portal and party radius boundaries, split first pull and shared start")
+print("OK: Sunken Temple combat at 200 yards, legacy start ignored and regrouping")
