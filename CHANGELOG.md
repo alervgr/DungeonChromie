@@ -1,5 +1,9 @@
 # DungeonChromie
 
+## 1.9.2-beta1
+
+- Fixed a bug that could delay the timer until the first boss when WoW restricted access to the combat log. Entering combat inside the dungeon or detecting a fight involving a visible party member or pet now starts the shared timer on regular enemies.
+
 ## 1.9.1-beta1
 
 - Removed the manual Start button. The first detected attack involving the party and a dungeon enemy, or the start of a boss encounter, now starts every run automatically.

@@ -483,6 +483,15 @@ function D.joinPull(map,stamp,ranked,sender,entry,deaths)
     r.deaths=deaths
 end
 
+local function inCombat(unit)
+    if not UnitAffectingCombat then return false end
+    local fighting=UnitAffectingCombat(unit)
+    return readable(fighting) and fighting
+end
+
+-- Ignore a local combat flag already set while zoning in. A new combat
+-- transition after it clears, or a confirmed hit inside, can start the run.
+local entryCombat
 local function zone()
     local name,kind,_,_,_,_,_,map=GetInstanceInfo()
     local r=DungeonChromieSession
@@ -504,6 +513,7 @@ local function zone()
             -- A pending visit saved by 1.5.0 has no trusted portal provenance.
             r.loadedInside=not r.fresh
         end
+        if crossed or entryCombat==nil then entryCombat=inCombat("player") or false end
         r.outside=nil
         if crossed and not r.start then
             r.loadedInside=false
@@ -528,6 +538,7 @@ local function zone()
         enteredAt=now(),cleanProgress=reset or nil,
         needsProgress=not reset and previousProgress or nil}
     local visit=DungeonChromieSession
+    entryCombat=inCombat("player") or false
     visit.fresh=crossed and not progressBlock(visit) or false
     if crossed then captureDoor(DungeonChromieSession) end
     encounters,bossUnits={},{}
@@ -656,10 +667,59 @@ local function partyActor(guid)
     return false
 end
 
+-- UNIT_COMBAT identifies the victim, not the attacker. Use only combat
+-- outcomes involving a fighting party member visible inside this instance.
+local attackOutcome={
+    WOUND=true, BLOCK=true, DODGE=true, PARRY=true, MISS=true,
+    RESIST=true, ABSORB=true, IMMUNE=true, DEFLECT=true, EVADE=true,
+}
+
+local function visiblePartyUnit(unit)
+    if unit=="player" then return true end
+    if unit~="pet" and not unit:match("^party[1-4]$") and not unit:match("^partypet[1-4]$") then return false end
+    if not UnitIsVisible then return false end
+    local visible=UnitIsVisible(unit)
+    return readable(visible) and visible
+end
+
+local function engagedEnemy(unit)
+    if not UnitCanAttack or not UnitIsPlayer then return false end
+    local attackable=UnitCanAttack("player",unit)
+    local player=UnitIsPlayer(unit)
+    return readable(attackable) and attackable and readable(player) and not player and inCombat(unit)
+end
+
+local function unitPull(event,unit,action)
+    local r=DungeonChromieSession
+    if not r or r.start or r.done or r.outside then return end
+    if event=="PLAYER_REGEN_DISABLED" then
+        if not entryCombat and inCombat("player") then firstPull(r) end
+        return
+    end
+    if not readable(unit) or type(unit)~="string" then return end
+    if event=="UNIT_COMBAT" then
+        if not readable(action) or not attackOutcome[action] then return end
+        if visiblePartyUnit(unit) and inCombat(unit) then
+            firstPull(r)
+            return
+        end
+        -- An outgoing hit can be reported on the target before the mob
+        -- retaliates. Corroborate it with the targeting party unit's combat state.
+        local actor=unit=="target" and "player" or unit:match("^(.-)target$")
+        if actor and visiblePartyUnit(actor) and inCombat(actor) and engagedEnemy(unit) then firstPull(r) end
+    elseif visiblePartyUnit(unit) and inCombat(unit) then
+        if unit=="player" and entryCombat then return end
+        local target=unit=="player" and "target" or unit.."target"
+        if engagedEnemy(target) then firstPull(r) end
+    end
+end
+
 local function combat()
     local r=DungeonChromieSession
     if not r or not r.enteredAt or r.outside or r.done then return end
-    local _,event,_,src,_,_,_,dst,name=CombatLogGetCurrentEventInfo()
+    local ok,_,event,_,src,_,_,_,dst,name=pcall(CombatLogGetCurrentEventInfo)
+    if not ok or not readable(event) or type(event)~="string" or
+        not readable(src) or not readable(dst) or not readable(name) then return end
     if event=="UNIT_DIED" then
         trackDeath(r,dst,true)
         local npc=npcID(dst)
@@ -703,7 +763,7 @@ end
 for _,e in ipairs({"ADDON_LOADED","PLAYER_ENTERING_WORLD","ZONE_CHANGED_NEW_AREA","GROUP_ROSTER_UPDATE",
     "INSTANCE_ENCOUNTER_ENGAGE_UNIT","ENCOUNTER_START","ENCOUNTER_END","COMBAT_LOG_EVENT_UNFILTERED",
     "TRAIT_CONFIG_UPDATED","ACTIVE_PLAYER_SPECIALIZATION_CHANGED","PLAYER_TALENT_UPDATE",
-    "PLAYER_STARTED_MOVING","PLAYER_STOPPED_MOVING","UNIT_FLAGS","UNIT_HEALTH","PLAYER_DEAD","PLAYER_ALIVE","PLAYER_UNGHOST","CHAT_MSG_SYSTEM","BOSS_KILL","INSPECT_READY","PLAYER_REGEN_ENABLED"}) do
+    "PLAYER_STARTED_MOVING","PLAYER_STOPPED_MOVING","UNIT_FLAGS","UNIT_HEALTH","PLAYER_DEAD","PLAYER_ALIVE","PLAYER_UNGHOST","UNIT_COMBAT","UNIT_TARGET","PLAYER_REGEN_DISABLED","CHAT_MSG_SYSTEM","BOSS_KILL","INSPECT_READY","PLAYER_REGEN_ENABLED"}) do
     if e~="COMBAT_LOG_EVENT_UNFILTERED" or CombatLogGetCurrentEventInfo then
         pcall(events.RegisterEvent,events,e)
     end
@@ -725,8 +785,11 @@ events:SetScript("OnEvent",function(_,event,...)
     elseif event=="PLAYER_STARTED_MOVING" or event=="PLAYER_STOPPED_MOVING" then
         local r=DungeonChromieSession
         if r then trackMovement(r,event) end
-    elseif event=="PLAYER_REGEN_ENABLED" and not next(encounters) then
-        bossUnits={}
+    elseif event=="PLAYER_REGEN_ENABLED" then
+        entryCombat=false
+        if not next(encounters) then bossUnits={} end
+    elseif event=="PLAYER_REGEN_DISABLED" or event=="UNIT_COMBAT" or event=="UNIT_FLAGS" or event=="UNIT_TARGET" then
+        unitPull(event,...)
     elseif event=="CHAT_MSG_SYSTEM" then
         local msg=...
         if outside and INSTANCE_RESET_SUCCESS and type(msg)=="string" then

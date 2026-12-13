@@ -2,8 +2,10 @@
 local frames,tickers,messages={}, {}, {}
 local env={clock=1000,map=289,name="Scholomance",kind="party",group=1,guild=true}
 local D={}
-function CombatLogGetCurrentEventInfo()
-    return env.clock,env.combatEvent or "SWING_DAMAGE",false,env.attacker,nil,nil,nil,env.victim
+if not TEST_NO_COMBAT_LOG then
+    function CombatLogGetCurrentEventInfo()
+        return env.clock,env.combatEvent or "SWING_DAMAGE",false,env.attacker,nil,nil,nil,env.victim
+    end
 end
 function GetServerTime() return env.clock end
 GetTime=GetServerTime
@@ -112,6 +114,70 @@ local function hudField(value,field)
     for _,frame in ipairs(frames) do
         if type(frame.kind)=="table" and frame.kind.frameName=="DungeonChromieTimer" and rawget(frame,field)==value then return frame end
     end
+end
+if TEST_NO_COMBAT_LOG then
+    assert(CombatLogGetCurrentEventInfo==nil)
+    local fighting={}
+    local inside={player=true,party1=true}
+    function UnitIsVisible(unit) return inside[unit] or false end
+    function UnitAffectingCombat(unit) return fighting[unit] or false end
+    function UnitPosition(unit) return 120,80,0,inside[unit] and env.map or 0 end
+    local function freshVisit(alreadyFighting)
+        leave()
+        DungeonChromieSession=nil
+        env.clock=env.clock+120
+        fighting={player=alreadyFighting}
+        enter()
+    end
+    freshVisit()
+    event("UNIT_COMBAT","party1","HEAL","",10,2)
+    event("UNIT_COMBAT","target","WOUND","",10,1)
+    assert(not DungeonChromieSession.start, "preparation should leave the timer idle")
+    inside.party1=false
+    fighting.party1=true
+    event("UNIT_COMBAT","party1","WOUND","",10,1)
+    assert(not DungeonChromieSession.start, "a party member fighting outside should not start a run")
+    inside.party1=true
+    event("UNIT_COMBAT","party1","WOUND","",10,1)
+    local firstHit=env.clock
+    assert(DungeonChromieSession.start==firstHit, "the first trash hit must start the timer")
+    assert(DungeonChromieSession.fresh)
+    local shared=false
+    for _,msg in ipairs(messages) do
+        if msg[2]=="GO\t289\t"..firstHit.."\t1\tPULL" and msg[3]=="PARTY" then shared=true end
+    end
+    assert(shared, "a confirmed trash pull should be shared immediately")
+    env.clock=firstHit+90
+    kill(2804,"Jandice",30)
+    assert(DungeonChromieSession.start==firstHit and DungeonChromieSession.splits[1].at==120)
+    freshVisit()
+    fighting.player=true
+    event("UNIT_COMBAT","player","MISS","",0,1)
+    assert(DungeonChromieSession.start==env.clock, "a missed opening attack counts")
+    freshVisit()
+    fighting.player=true
+    event("PLAYER_REGEN_DISABLED")
+    assert(DungeonChromieSession.start==env.clock, "local combat entry should start the timer")
+    freshVisit(true)
+    event("PLAYER_REGEN_DISABLED")
+    assert(not DungeonChromieSession.start, "combat carried through the portal is not a new pull")
+    fighting.player=false
+    event("PLAYER_REGEN_ENABLED")
+    function UnitCanAttack(_,unit) return unit=="party1target" end
+    function UnitIsPlayer(unit) return unit=="party1" end
+    fighting.party1=true
+    event("UNIT_FLAGS","party1")
+    assert(not DungeonChromieSession.start, "a combat flag alone does not confirm the remote pull")
+    fighting.party1target=true
+    event("UNIT_TARGET","party1")
+    assert(DungeonChromieSession.start==env.clock, "a fighting party member has engaged an enemy")
+    freshVisit()
+    fighting.party1=true
+    fighting.party1target=true
+    event("UNIT_COMBAT","party1target","WOUND","",10,1)
+    assert(DungeonChromieSession.start==env.clock, "outgoing damage to the tank's target starts the run")
+    print("OK: first trash combat without combat-log access, party sync and first boss split")
+    return
 end
 env.clock=900
 leave()
