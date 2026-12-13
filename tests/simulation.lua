@@ -210,6 +210,20 @@ enter()
 assert(DungeonChromieSession.key=="scholo")
 local dead=true
 function UnitIsDeadOrGhost(unit) return unit=="party1" and dead end
+local partyMap=0
+function UnitPosition(unit) return nil,nil,nil,unit=="player" and env.map or partyMap end
+env.combatEvent,env.victim="UNIT_DIED",UnitGUID("party1")
+event("COMBAT_LOG_EVENT_UNFILTERED")
+assert(DungeonChromieSession.deaths==0)
+env.combatEvent=nil
+event("UNIT_FLAGS","party1")
+assert(DungeonChromieSession.deaths==0)
+partyMap=env.map
+event("UNIT_HEALTH","party1")
+assert(DungeonChromieSession.deaths==0)
+dead=false
+event("UNIT_FLAGS","party1")
+dead=true
 event("UNIT_FLAGS","party1")
 event("UNIT_HEALTH","party1")
 assert(DungeonChromieSession.deaths==1)
@@ -218,6 +232,7 @@ event("UNIT_FLAGS","party1")
 dead=true
 event("UNIT_HEALTH","party1")
 assert(DungeonChromieSession.deaths==2)
+UnitPosition=nil
 dead=false
 event("ENCOUNTER_START",123,"Intento")
 env.clock=1010

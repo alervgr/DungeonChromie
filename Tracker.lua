@@ -403,6 +403,14 @@ local function begin(r,stamp,ranked,fromParty)
     r.start=stamp
     r.deaths,r.dead=0,{}
     r.members=members()
+    if UnitIsDeadOrGhost then
+        for i=0,GetNumSubgroupMembers() do
+            local unit=i==0 and "player" or "party"..i
+            local dead=UnitIsDeadOrGhost(unit)
+            local guid=UnitGUID(unit)
+            if readable(dead) and dead and readable(guid) and guid then r.dead[guid]=true end
+        end
+    end
     r.fresh=not reason
     r.splits={}
     local notice=D.levelNotice(r)
@@ -646,14 +654,38 @@ local function observe()
         if guid then bossUnits[guid]=bossUnits[guid] or now() end
     end
 end
-local function trackDeath(r,guid,dead)
-    if not r or not r.dead or not guid or r.done then return end
+-- UnitPosition can expose the instance ID even when coordinates are hidden.
+local function unitInstanceID(unit)
+    if not UnitPosition then return end
+    local ok,_,_,_,id=pcall(UnitPosition,unit)
+    if ok and readable(id) and type(id)=="number" and id>=0 then return id end
+end
+
+local function deathInside(unit,r)
+    local zone,kind,_,_,_,_,_,map=GetInstanceInfo()
+    if r.outside or kind~="party" or map~=r.map or zone~=r.zone then return false end
+    if unit=="player" then return true end
+    local own,other=unitInstanceID("player"),unitInstanceID(unit)
+    if own and other then return own==other end
+    local visible=UnitIsVisible and UnitIsVisible(unit)
+    return readable(visible) and visible
+end
+
+local function trackDeath(r,guid,dead,unit)
+    if not r or not r.dead or not readable(guid) or not guid or r.done or not readable(dead) then return end
     if not dead then r.dead[guid]=nil return end
-    if r.outside or r.dead[guid] then return end
+    if r.dead[guid] then return end
     for _,m in ipairs(r.members) do
         if m.guid==guid then
+            -- Remember outside deaths too, so entering as a ghost cannot add a death.
             r.dead[guid]=true
-            r.deaths=r.deaths+1
+            if not unit then
+                for i=0,GetNumSubgroupMembers() do
+                    local token=i==0 and "player" or "party"..i
+                    if UnitGUID(token)==guid then unit=token break end
+                end
+            end
+            if unit and deathInside(unit,r) then r.deaths=r.deaths+1 end
             return
         end
     end
@@ -773,7 +805,7 @@ events:SetScript("OnEvent",function(_,event,...)
         or event=="PLAYER_ALIVE" or event=="PLAYER_UNGHOST") then
         local unit=(event=="UNIT_FLAGS" or event=="UNIT_HEALTH") and (...) or "player"
         if unit=="player" or unit:match("^party%d$") then
-            trackDeath(DungeonChromieSession,UnitGUID(unit),UnitIsDeadOrGhost(unit))
+            trackDeath(DungeonChromieSession,UnitGUID(unit),UnitIsDeadOrGhost(unit),unit)
         end
     end
     if event=="ADDON_LOADED" then
