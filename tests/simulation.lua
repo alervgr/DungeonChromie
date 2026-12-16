@@ -359,6 +359,39 @@ for _,f in ipairs(frames) do
     if rawget(f,"item") and f.item.boss=="e2801" then face=f.portrait end
 end
 assert(face and face:IsShown() and face.display==11070)
+-- Exercise both meter views with different leaders and missing healing.
+do
+    local run=D.board("scholo")[1]
+    local first,second=run.members[1],run.members[2]
+    first.stats,second.stats={10,200},{50,0}
+    first.bossStats={e2801={20,30}}
+    D.refresh(true)
+    local function topMeter()
+        for _,frame in ipairs(frames) do
+            local item=rawget(frame,"item")
+            if item and item.meter and item.text:match("^1%.") then return frame end
+        end
+    end
+    local top=topMeter()
+    assert(top.item.text:find(second.name,1,true) and top.item.meter.peaks[2]==200)
+    assert(top.damage.amount.text==50 and top.healing.amount.text==0)
+    assert(top.damage.fill:IsShown() and not top.healing.fill:IsShown())
+    assert(run.members[1]==first and top.item.talents and top.item.tooltip)
+    for _,frame in ipairs(frames) do
+        if rawget(frame,"item") and frame.item.boss=="e2801" then frame:OnClick() break end
+    end
+    assert(topMeter().item.text:find(first.name,1,true) and topMeter().damage.amount.text==20)
+    local missing=false
+    for _,frame in ipairs(frames) do
+        local item=rawget(frame,"item")
+        if item and item.meter and frame.healing.amount.text=="—" then missing=true end
+    end
+    assert(missing)
+    firstRow():OnClick()
+    first.stats,second.stats,first.bossStats=nil,nil,nil
+    D.refresh(true)
+    assert(not firstRow().damage:IsShown() and not firstRow().healing:IsShown())
+end
 local selectedAction
 MenuUtil={CreateContextMenu=function(_,populate)
     populate(nil,{CreateButton=function(_,caption,action)

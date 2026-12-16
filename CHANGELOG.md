@@ -1,5 +1,10 @@
 # DungeonChromie
 
+## 1.11.2
+
+- Saved runs and boss details now show class-colored damage and healing bars with exact totals. Players are sorted by damage, and each column scales to its highest value.
+- Hover over a player's row to see their race, specialization and level. Right-click the row to view their saved talents.
+
 ## 1.11.1
 
 - Fixed missing damage and healing in saved runs when Details! displayed a fight in WoW Forever but its classic combat history had no entry. DungeonChromie now reads Forever's combat sessions and retries when the final numbers arrive after a kill.

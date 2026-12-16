@@ -143,6 +143,33 @@ local function setBossPortrait(texture,id)
         texture:SetTexture("Interface\\TargetingFrame\\UI-TargetingFrame-Skull")
     end
 end
+-- A separate scale per column lets healers and damage dealers both stand out.
+local function setMeter(cell,amount,peak,color)
+    local filled=amount and amount>0 and peak>0
+    cell.fill:SetShown(filled or false)
+    if filled then
+        cell.fill:SetWidth(math.max(1,124*amount/peak))
+        cell.fill:SetVertexColor(color.r,color.g,color.b,.78)
+    end
+    cell.amount:SetText(amount and (BreakUpLargeNumbers and BreakUpLargeNumbers(amount) or amount) or "—")
+end
+
+local function meterCell(parent,x)
+    local cell=CreateFrame("Frame",nil,parent)
+    cell:SetPoint("TOPLEFT",x,-4)
+    cell:SetSize(124,21)
+    rect(cell,"BACKGROUND",0,0,124,21,.11,.13,.14)
+    cell.fill=cell:CreateTexture(nil,"ARTWORK")
+    cell.fill:SetPoint("TOPLEFT")
+    cell.fill:SetHeight(21)
+    cell.fill:SetTexture("Interface\\TargetingFrame\\UI-StatusBar")
+    cell.amount=cell:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
+    cell.amount:SetPoint("RIGHT",-5,0)
+    cell.amount:SetShadowColor(0,0,0,1)
+    cell.amount:SetShadowOffset(1,-1)
+    return cell
+end
+
 local function list(parent,x,y,w,count,height)
     local f=CreateFrame("Frame",nil,parent)
     f:SetPoint("TOPLEFT",x,y)
@@ -166,6 +193,17 @@ local function list(parent,x,y,w,count,height)
                 b.caption:SetPoint("TOPLEFT",10+inset,-6)
                 b.caption:SetWidth((item.middle and w-212 or item.value and w-110 or w-20)-inset)
                 b.caption:SetText(item.text)
+                local meter=item.meter
+                b.damage:SetShown(meter~=nil)
+                b.healing:SetShown(meter~=nil)
+                if meter then
+                    b.caption:SetWidth(w-278)
+                    local color=RAID_CLASS_COLORS and RAID_CLASS_COLORS[meter.class] or {r=.48,g=.65,b=.72}
+                    setMeter(b.damage,meter.stats[1],meter.peaks[1],color)
+                    setMeter(b.healing,meter.stats[2],meter.peaks[2],color)
+                end
+                b.middle:ClearAllPoints()
+                b.middle:SetPoint("TOPLEFT",item.meterHeader and w-234 or w-202,-8)
                 b.middle:SetText(item.middle or "")
                 b.value:SetText(item.value or "")
                 b.caption:SetTextColor(unpack(item.active and gold or {.86,.86,.80}))
@@ -187,6 +225,8 @@ local function list(parent,x,y,w,count,height)
         rect(b,"BORDER",0,-height+1,w,1,.46,.34,.18,.72)
         b:SetPoint("TOPLEFT",0,-(i-1)*height)
         b.fill=rect(b,"BACKGROUND",0,-1,w,height-2,.064,.092,.099)
+        b.damage=meterCell(b,w-263)
+        b.healing=meterCell(b,w-132)
         b.mark=rect(b,"ARTWORK",0,-2,3,height-4,.93,.68,.32)
         b:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight","ADD")
         b.portrait=b:CreateTexture(nil,"ARTWORK")
@@ -217,9 +257,9 @@ local function list(parent,x,y,w,count,height)
             elseif item.click then item.click() end
         end)
         b:SetScript("OnEnter",function(self)
-            if self.item and self.caption:IsTruncated() then
+            if self.item and (self.item.tooltip or self.caption:IsTruncated()) then
                 GameTooltip:SetOwner(self,"ANCHOR_RIGHT")
-                GameTooltip:SetText(self.item.text)
+                GameTooltip:SetText(self.item.tooltip or self.item.text)
                 GameTooltip:Show()
             end
         end)
@@ -592,15 +632,45 @@ function D.refresh(reset)
             talentMember,bossDetail=nil,nil
             D.refresh(true)
         end
-        local function memberRow(m,stats)
-            local player=m
-            local item=row(L.member:format(playerLabel(m),m.race,D.displaySpec(m.spec),tonumber(m.level) or 0),
-                false,nil,stats and (stats[2] or "—"),stats and (stats[1] or "—"))
-            item.talents=function()
-                talentMember=player
-                D.refresh(true)
+        local function rosterRows(split)
+            local entries,peaks={}, {0,0}
+            local showStats=split~=nil
+            for _,m in ipairs(detail.members) do
+                local stats=m.stats
+                if split then stats=m.bossStats and m.bossStats[split.id] end
+                if stats then
+                    showStats=true
+                    for i=1,2 do peaks[i]=math.max(peaks[i],stats[i] or 0) end
+                end
+                entries[#entries+1]={member=m,stats=stats or {},order=#entries+1}
             end
-            rows[#rows+1]=item
+            if showStats then
+                local header=row(split and "‹  "..(BACK or L.groups) or D.byKey[detail.key].name,
+                    true,split and back or nil,HEALING or L.healing,DAMAGE or L.damage)
+                header.meterHeader=true
+                rows[#rows+1]=header
+                table.sort(entries,function(a,b)
+                    local left,right=a.stats[1] or -1,b.stats[1] or -1
+                    if left==right then return a.order<b.order end
+                    return left>right
+                end)
+            end
+            for i,entry in ipairs(entries) do
+                local m=entry.member
+                local name=playerLabel(m)
+                local info=L.member:format(name,m.race,D.displaySpec(m.spec),tonumber(m.level) or 0)
+                local item=row(info)
+                if showStats then
+                    item.text=i..".   "..name
+                    item.tooltip=info
+                    item.meter={class=m.class,stats=entry.stats,peaks=peaks}
+                end
+                item.talents=function()
+                    talentMember=m
+                    D.refresh(true)
+                end
+                rows[#rows+1]=item
+            end
         end
         if talentMember then
             local groups=D.decodeTrees(talentMember.talents)
@@ -619,15 +689,9 @@ function D.refresh(reset)
             if #rows==1 then rows[2]=row(L.noTalents) end
         elseif bossDetail then
             title:SetText(bossDetail.name)
-            rows[1]=row("‹  "..(BACK or L.groups),true,back,HEALING or L.healing,DAMAGE or L.damage)
-            for _,m in ipairs(detail.members) do
-                memberRow(m,m.bossStats and m.bossStats[bossDetail.id] or {})
-            end
+            rosterRows(bossDetail)
         else
-            local hasStats=false
-            for _,m in ipairs(detail.members) do if m.stats then hasStats=true break end end
-            if hasStats then rows[1]=row(D.byKey[detail.key].name,true,nil,HEALING or L.healing,DAMAGE or L.damage) end
-            for _,m in ipairs(detail.members) do memberRow(m,hasStats and (m.stats or {})) end
+            rosterRows()
             local boss,fight,elapsed=L.columns:match("^(.-)%s*/%s*(.-)%s*/%s*(.-)$")
             rows[#rows+1]=row(boss,true,nil,elapsed,fight)
             for _,b in ipairs(detail.splits) do
