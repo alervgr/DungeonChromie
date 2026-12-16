@@ -170,10 +170,137 @@ function D.readTalents(inspect)
     if ok then return result end
 end
 
+-- Forever's Details windows use numbered Damage Meter sessions. The classic
+-- Details history may still be empty when the encounter-end event arrives.
+local function nativeMeter()
+    local dm=Details and Details.DM
+    if dm and dm.GetAvailableCombatSessions and dm.GetCombatSessionFromID then return dm end
+end
+local function readable(v)
+    return not issecretvalue or not issecretvalue(v)
+end
+local function sessions(dm)
+    local ok,list=pcall(dm.GetAvailableCombatSessions)
+    if ok and readable(list) and type(list)=="table" then return list end
+end
+function D.markMeterEntry(r)
+    local dm=nativeMeter()
+    local list=dm and sessions(dm)
+    if not list then return end
+    r.meterBaseline=r.meterBaseline or {}
+    for _,s in ipairs(list) do
+        if readable(s.sessionID) and s.sessionID then r.meterBaseline[s.sessionID]=true end
+    end
+end
+
+local function trackSessions(r,dm)
+    local list=sessions(dm)
+    if not list then return end
+    r.meterNative=r.meterNative or {}
+    local latest
+    for _,s in ipairs(list) do
+        local id=s.sessionID
+        if readable(id) and id and not r.meterBaseline[id] then
+            local item=r.meterNative[id]
+            local kill=r.meterPendingKill
+            local lateKill=kill and r==DungeonChromieSession and not r.outside
+                and GetTime()-kill.time<=8 and readable(s.name) and s.name==kill.name
+            if not item and (not r.meterFrozen or lateKill) then
+                item={seen=GetTime()}
+                r.meterNative[id]=item
+            end
+            if item then
+                if readable(s.name) and s.name then item.name=s.name end
+                if lateKill and not item.boss and
+                    (id==kill.candidate or item.seen>=kill.time and id~=kill.previous) then
+                    item.boss=kill.id
+                    r.meterPendingKill=nil
+                end
+                latest=id
+            end
+        end
+    end
+    return latest
+end
+
+function D.markMeterBoss(r,split)
+    local dm=nativeMeter()
+    if not dm or not r.meterBaseline or not r.start then return end
+    local id=trackSessions(r,dm)
+    local item=id and r.meterNative[id]
+    local ended=r.meterStart+split.at
+    local kill={name=split.name,id=split.id,time=GetTime(),previous=id}
+    r.meterPendingKill=kill
+    if not item or item.boss then return end
+    -- A wipe against the same boss can have the same display name. Require
+    -- the latest segment to belong to the successful attempt when timed.
+    if split.duration and item.seen<ended-split.duration-3 then return end
+    kill.candidate=id
+    if item.name==split.name or (split.duration and math.abs(item.seen-(ended-split.duration))<=4) then
+        item.boss=split.id
+        r.meterPendingKill=nil
+    end
+end
+
+local function readMetric(dm,id,attribute,byGUID,byName)
+    local session=dm.GetCombatSessionFromID(id,attribute)
+    if not readable(session) or not session then return end
+    local sources=session.combatSources
+    if not readable(sources) or not sources then return end
+    local values={}
+    for _,source in ipairs(sources) do
+        local guid,name,n=source.sourceGUID,source.name,source.totalAmount
+        local member
+        if readable(guid) and guid and byGUID[guid] then member=guid
+        elseif readable(guid) and not guid then
+            if source.isLocalPlayer then member=byGUID[UnitGUID("player")]
+            elseif readable(name) then member=byName[name] end
+        end
+        if member and readable(n) and type(n)=="number" and n>=0 then values[member]=math.floor(n) end
+    end
+    return values
+end
+
+local function collectNative(r,dm)
+    local latest=trackSessions(r,dm)
+    if InCombatLockdown and InCombatLockdown() then return end
+    local byGUID,byName={},{}
+    for _,m in ipairs(r.members) do
+        byGUID[m.guid]=m.guid
+        if m.name then
+            if byName[m.name]==nil then byName[m.name]=m.guid else byName[m.name]=false end
+        end
+    end
+    r.meterSegments=r.meterSegments or {}
+    for id,item in pairs(r.meterNative or {}) do
+        local key="session"..id
+        local segment=r.meterSegments[key] or {values={}}
+        if not item.complete or id==latest then
+            local complete=true
+            for i,attribute in ipairs({0,2}) do
+                local ok,values=pcall(readMetric,dm,id,attribute,byGUID,byName)
+                if ok and values then
+                    for guid,n in pairs(values) do
+                        local v=segment.values[guid] or {}
+                        segment.values[guid]=v
+                        v[i]=n
+                    end
+                else complete=false end
+            end
+            item.complete=complete and id~=latest and next(segment.values)~=nil
+        end
+        segment.boss=item.boss
+        r.meterSegments[key]=segment
+    end
+end
+
 -- Keep independent totals for completed Details segments, even after Details
 -- evicts them. Re-reading a segment replaces its snapshot after parser updates.
 local function collect(r)
-    if not Details or not Details.GetCombatSegments or not r.start or not r.meterStart then return end
+    if not Details or not r.start or not r.meterStart then return end
+    local dm=nativeMeter()
+    if dm and r.meterBaseline then return collectNative(r,dm) end
+    if not Details.GetCombatSegments then return end
     if InCombatLockdown and InCombatLockdown() then return end
     local cutoff=r.meterEnd or GetTime()
     local members={}

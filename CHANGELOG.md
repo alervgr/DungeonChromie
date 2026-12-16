@@ -1,5 +1,10 @@
 # DungeonChromie
 
+## 1.11.1
+
+- Fixed missing damage and healing in saved runs when Details! displayed a fight in WoW Forever but its classic combat history had no entry. DungeonChromie now reads Forever's combat sessions and retries when the final numbers arrive after a kill.
+- Run totals include earlier attempts. Selecting a defeated boss shows damage and healing for the successful attempt when DungeonChromie can match it to the recorded kill.
+
 ## 1.11.0-beta1
 
 - Right-click a player in a saved run and choose **View talents** to see all three class trees, points spent in each branch, talent ranks and prerequisites. Older records with only learned talents still open as a list.

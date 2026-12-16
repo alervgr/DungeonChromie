@@ -541,6 +541,7 @@ local function zone()
             r.loadedInside=not r.fresh
         end
         if crossed or entryCombat==nil then entryCombat=inCombat("player") or false end
+        if r.outside or (not r.start and not r.meterBaseline) then pcall(D.markMeterEntry,r) end
         r.outside=nil
         if crossed and not r.start then
             r.loadedInside=false
@@ -565,6 +566,7 @@ local function zone()
         enteredAt=now(),cleanProgress=reset or nil,
         needsProgress=not reset and previousProgress or nil}
     local visit=DungeonChromieSession
+    pcall(D.markMeterEntry,visit)
     entryCombat=inCombat("player") or false
     visit.fresh=crossed and not progressBlock(visit) or false
     if crossed then captureDoor(DungeonChromieSession) end
@@ -602,6 +604,7 @@ local function finish()
         key=r.key,deaths=r.deaths,total=last.at,members=r.members,splits=r.splits}
     r.meterEnd=GetTime()
     D.finalizeMeter(r)
+    r.meterFrozen=true
     if D.save(result) then
         D.say(L.completed:format(D.byKey[r.key].name,D.clock(result.total)))
         if D.broadcast then D.broadcast(result) end
@@ -639,6 +642,7 @@ local function split(id,name,start,guid)
     end
     local item={id=id,name=name or L.boss,at=at,duration=start and math.max(0,now()-start),guid=guid}
     r.splits[#r.splits+1]=item
+    pcall(D.markMeterBoss,r,item)
     if r.start and r.announcer and r.announcer==UnitGUID("player") then
         announceStart(r)
         D.announceParty("boss",L.partyBoss:format(item.name))

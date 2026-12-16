@@ -79,3 +79,44 @@ D.finalizeMeter(run)
 assert(run.members[1].stats[1]==195 and run.members[1].stats[2]==nil)
 assert(run.members[1].bossStats.e8[1]==85 and not run.members[2].stats)
 print("OK: historical talents, encounter victory, wipe, map, run boundaries and segment eviction")
+
+-- Forever may expose a session before it exposes the sources (and before
+-- Details has constructed a legacy combat). Earlier wipes share the boss name.
+local clock,locked=10,false
+GetTime=function() return clock end
+InCombatLockdown=function() return locked end
+local history={{sessionID=1,name="Previous instance"}}
+local reads={}
+Details={DM={
+    GetAvailableCombatSessions=function() return history end,
+    GetCombatSessionFromID=function(id,kind)
+        assert(not locked and id~=1)
+        reads[id]=true
+        return {combatSources={
+            {sourceGUID="Player-A",name="A",totalAmount=id*(kind==0 and 100 or 20)},
+            {name="B",totalAmount=kind==0 and 75 or 25},
+        }}
+    end,
+}}
+local visit={map=289,start=10,meterStart=10,members={{guid="Player-A",name="A"},{guid="Player-B",name="B"}},
+    splits={}}
+DungeonChromieSession=visit
+D.markMeterEntry(visit)
+history[2]={sessionID=2,name="Cinder"}
+clock=20
+tick()
+history[3]={sessionID=3,name="Cinder"}
+clock,locked=35,true
+tick()
+clock=50
+local kill={id="e8",name="Cinder",at=40,duration=15}
+visit.splits={kill}
+D.markMeterBoss(visit,kill)
+locked=false
+D.finalizeMeter(visit)
+visit.meterFrozen=true
+history[4]={sessionID=4,name="Unrelated"}
+D.finalizeMeter(visit)
+assert(not reads[4] and visit.members[1].stats[1]==500 and visit.members[1].stats[2]==100)
+assert(visit.members[1].bossStats.e8[1]==300 and visit.members[2].bossStats.e8[2]==25)
+print("OK: Forever meter without legacy history, delayed data, repeated boss and roster matching")
