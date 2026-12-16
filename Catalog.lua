@@ -1,5 +1,35 @@
 local _, D = ...
 D.catalog, D.byKey = {}, {}
+function D.groupSize()
+    if IsInRaid() then return GetNumGroupMembers() end
+    return GetNumSubgroupMembers()+1
+end
+
+-- Raid unit indices span every subgroup and include the local player.
+function D.groupUnits(includePlayer)
+    local raid=IsInRaid()
+    local size=D.groupSize()
+    local index=raid and 0 or -1
+    return function()
+        while true do
+            index=index+1
+            if index>(raid and size or size-1) then return end
+            local unit
+            if raid then
+                unit="raid"..index
+                if UnitIsUnit(unit,"player") then unit="player" end
+            else
+                unit=index==0 and "player" or "party"..index
+            end
+            if includePlayer or unit~="player" then return unit end
+        end
+    end
+end
+
+function D.maxMembers(key)
+    return key=="ubrs" and 10 or 5
+end
+
 local wingLabels={smgy="gy",smlib="lib",smarm="arm",smcat="cat",dme="east",dmw="west",
     dmn="north",lbrs="lower",ubrs="upper",strlive="living",strdead="dead"}
 local mapLevelCaps={}

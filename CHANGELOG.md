@@ -1,5 +1,10 @@
 # DungeonChromie
 
+## 1.10.0-beta1
+
+- Upper Blackrock Spire now supports raid groups of up to ten players. A pull from either subgroup starts the shared timer.
+- Defeating General Drakkisath records the full roster and awards individual credit to all members of an eligible run. Shared UBRS records include all ten players.
+
 ## 1.9.3-beta1
 
 - The death counter now counts a party member's death only when the addon can confirm they died inside the dungeon. Entering as a ghost after dying outside does not add a death.

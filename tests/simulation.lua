@@ -1142,3 +1142,40 @@ do
     assert(DungeonChromieSession.start==firstAttack and DungeonChromieSession.fresh)
 end
 print("OK: Sunken Temple combat at 200 yards, legacy start ignored and regrouping")
+
+-- Upper and Lower Blackrock Spire share map 229. A ten-player raid uses both subgroups.
+do
+    function IsInRaid() return true end
+    function GetNumGroupMembers() return 10 end
+    function GetNumSubgroupMembers() return 4 end
+    function UnitIsUnit(a,b) return UnitGUID(a)==UnitGUID(b) end
+    local oldGUID=UnitGUID
+    function UnitGUID(unit)
+        if unit=="raid7" then return oldGUID("player") end
+        if unit:match("^raid%d+$") then return "Player-"..unit end
+        return oldGUID(unit)
+    end
+    for _,kind in ipairs({"raid","party"}) do
+        DungeonChromieSession=nil
+        DungeonChromieDB.partyRuns={}
+        leave()
+        env.map,env.name,env.kind=229,"Blackrock Spire",kind
+        env.clock=env.clock+120
+        event("ZONE_CHANGED_NEW_AREA")
+        assert(DungeonChromieSession.key=="ubrs")
+        env.attacker,env.victim=UnitGUID("raid10"),"Creature-0-0-0-0-999-1"
+        event("COMBAT_LOG_EVENT_UNFILTERED")
+        local run=DungeonChromieSession
+        assert(run.fresh and run.start==env.clock and #run.members==10)
+        local go=messages[#messages]
+        assert(go[3]=="RAID" and go[2]:match("^GO"))
+        kill(3069,"General Drakkisath",71)
+        local record=assert(D.board("ubrs")[1])
+        assert(record.total==71 and #record.members==10 and #D.scores()==10)
+    end
+    DungeonChromieSession=nil
+    env.map,env.name,env.kind=249,"Onyxia","raid"
+    event("ZONE_CHANGED_NEW_AREA")
+    assert(not DungeonChromieSession)
+end
+print("OK: ten-player UBRS, raid sync, second subgroup pull, finish and individual credit")

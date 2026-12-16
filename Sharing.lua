@@ -4,8 +4,13 @@ local comm=C_ChatInfo
 local pending,queue={},{}
 local serial=0
 local function partyChannel()
+    if IsInRaid() then
+        local r=DungeonChromieSession
+        if not r or r.outside or r.map~=D.byKey.ubrs.map or D.groupSize()>10 then return end
+        return IsInGroup(LE_PARTY_CATEGORY_INSTANCE) and "INSTANCE_CHAT" or "RAID"
+    end
     if IsInGroup(LE_PARTY_CATEGORY_INSTANCE) then return "INSTANCE_CHAT" end
-    if IsInGroup() and not IsInRaid() then return "PARTY" end
+    if IsInGroup() then return "PARTY" end
 end
 function D.partyNoticeEnabled(kind)
     local prefs=DungeonChromieDB.partyNotices
@@ -51,7 +56,7 @@ function D.sendPartyStart(map,stamp,ranked)
     end
 end
 function D.askForPull(r)
-    if GetNumSubgroupMembers()>0 then send(partyChannel(),"JOIN",r.map,r.enteredAt) end
+    if D.groupSize()>1 then send(partyChannel(),"JOIN",r.map,r.enteredAt) end
 end
 function D.shareSpec()
     send(partyChannel(),"P",UnitGUID("player"),D.ownSpec())
@@ -162,8 +167,7 @@ local function receive(msg,ch,sender)
     if not sender or #msg>250 or (ch~="WHISPER" and ch~="GUILD" and ch~=partyChannel()) then return end
     local op,t,a,b,c,d,e,extra=strsplit("\t",msg)
     if (op=="GO" or op=="JOIN" or op=="ACTIVE") and ch==partyChannel() then
-        for i=1,GetNumSubgroupMembers() do
-            local unit="party"..i
+        for unit in D.groupUnits(false) do
             local name,realm=UnitFullName(unit)
             if not realm or realm=="" then realm=GetNormalizedRealmName and GetNormalizedRealmName() end
             if name and (sender==name or (realm and sender==name.."-"..realm)) then
@@ -192,8 +196,8 @@ local function receive(msg,ch,sender)
     end
     if op=="Q" and ch==partyChannel() then send(ch,"P",UnitGUID("player"),D.ownSpec()) return end
     if op=="P" and ch==partyChannel() and word(a,70) then
-        for i=1,4 do
-            if UnitGUID("party"..i)==t then D.noteSpec(t,a) return end
+        for unit in D.groupUnits(false) do
+            if UnitGUID(unit)==t then D.noteSpec(t,a) return end
         end
         return
     end
@@ -207,7 +211,7 @@ local function receive(msg,ch,sender)
             wanted[a]=nil
         end
         if not word(a,100) or not D.byKey[b] or not integer(c,1,604800)
-            or not integer(d,2,5) or not integer(e,1,100) or DungeonChromieDB.partyRuns[a] then return end
+            or not integer(d,2,D.maxMembers(b)) or not integer(e,1,100) or DungeonChromieDB.partyRuns[a] then return end
         pending[key]={token=t,expires=GetTime()+120,n=tonumber(d),s=tonumber(e),
             run={id=a,key=b,deaths=integer(extra,0,604800),total=tonumber(c),members={},splits={}}}
         return

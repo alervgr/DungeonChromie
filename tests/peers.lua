@@ -93,3 +93,18 @@ d.D.requestRecord("scholo",nil,nil,"e2801,e2804")
 drain()
 assert(d.env.DungeonChromieDB.partyRuns[routeRun.id].deaths==4)
 print("OK: guild supplies the fastest matching route even when another route is faster")
+
+local ten={}
+for i=1,10 do
+    ten[i]={guid="Player-"..i,name="Player"..i,race="Orc",spec="Arms",class="WARRIOR",level=60}
+end
+local upper={id="Player-1:ubrs:15000",key="ubrs",members=ten,total=300,
+    splits={{id="e3069",name="General Drakkisath",at=300}}}
+c.D.broadcast(upper)
+drain()
+assert(#d.D.board("ubrs")[1].members==10)
+upper.key,upper.id="lbrs","Player-1:lbrs:15000"
+c.D.broadcast(upper)
+drain()
+assert(#d.D.board("lbrs")==0)
+print("OK: ten-player UBRS record shared intact, five-player limit on other wings")

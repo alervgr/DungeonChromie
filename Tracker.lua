@@ -92,8 +92,7 @@ end
 
 local function members()
     local list = {}
-    for i=0,4 do
-        local u = i==0 and "player" or "party"..i
+    for u in D.groupUnits(true) do
         local guid = UnitGUID(u)
         if guid then
             local name, suffix = (UnitNameUnmodified or UnitName)(u)
@@ -102,7 +101,7 @@ local function members()
                 name = name .. (RegionalUniqueNamesEnabled and RegionalUniqueNamesEnabled() and
                     (sep and sep.CHARACTERNAME_SURNAME_SEPARATOR or " ") or "-") ..suffix
             end
-            local spec = i==0 and ownSpec() or specs[guid]
+            local spec = u=="player" and ownSpec() or specs[guid]
             if not spec then spec=inspectSpec(u) end
             local _,class=UnitClass(u)
             list[#list+1]={guid=guid,class=class,name=name or "?",race=UnitRace(u) or "?",
@@ -126,8 +125,7 @@ C_Timer.NewTicker(3,function()
     local r=DungeonChromieSession
     if not r or not r.start or r.done or r.outside or not NotifyInspect or not CanInspect or
         InCombatLockdown() or (InspectFrame and InspectFrame:IsShown()) then return end
-    for i=1,4 do
-        local unit="party"..i
+    for unit in D.groupUnits(false) do
         local guid=UnitGUID(unit)
         if guid and (not specs[guid] or (specs[guid]=="?" or specs[guid]=="Sin determinar")) and
             now()-(attempted[guid] or 0)>24 and CanInspect(unit) and CheckInteractDistance(unit,1) then
@@ -360,8 +358,7 @@ end
 local function refreshMissingLevels(r)
     for _,member in ipairs(r.members) do
         if member.level==0 then
-            for i=0,GetNumSubgroupMembers() do
-                local unit=i==0 and "player" or "party"..i
+            for unit in D.groupUnits(true) do
                 if UnitGUID(unit)==member.guid then
                     member.level=math.max(0,UnitLevel(unit) or 0)
                     break
@@ -380,8 +377,8 @@ function D.levelNotice(r)
         level=D.highestLevel(r.members)
     else
         level=0
-        for i=0,GetNumSubgroupMembers() do
-            local current=UnitLevel(i==0 and "player" or "party"..i)
+        for unit in D.groupUnits(true) do
+            local current=UnitLevel(unit)
             if not current or current<1 then return D.L.levelMissing end
             level=math.max(level,current)
         end
@@ -404,8 +401,7 @@ local function begin(r,stamp,ranked,fromParty)
     r.deaths,r.dead=0,{}
     r.members=members()
     if UnitIsDeadOrGhost then
-        for i=0,GetNumSubgroupMembers() do
-            local unit=i==0 and "player" or "party"..i
+        for unit in D.groupUnits(true) do
             local dead=UnitIsDeadOrGhost(unit)
             local guid=UnitGUID(unit)
             if readable(dead) and dead and readable(guid) and guid then r.dead[guid]=true end
@@ -430,13 +426,20 @@ local function announceStart(r)
     D.announceParty("start",L.partyStarted:format(r.key and D.byKey[r.key].name or r.zone))
 end
 
+local function supportedInstance(kind,map)
+    if map==D.byKey.ubrs.map and (kind=="party" or kind=="raid") then
+        return D.groupSize()<=D.maxMembers("ubrs")
+    end
+    return kind=="party" and not IsInRaid()
+end
+
 local function firstPull(r)
     if not r or r.start or r.done or r.outside then return end
     local name,kind,_,_,_,_,_,map=GetInstanceInfo()
-    if kind~="party" or IsInRaid() or name~=r.zone or map~=r.map then return end
+    if not supportedInstance(kind,map) or name~=r.zone or map~=r.map then return end
     local stamp=now()
     begin(r,stamp,true,false)
-    if GetNumSubgroupMembers()>0 then
+    if D.groupSize()>1 then
         r.announcer=UnitGUID("player")
         D.sendPartyStart(map,stamp,r.fresh)
         -- Let simultaneous start messages settle before posting in visible chat.
@@ -503,7 +506,7 @@ local entryCombat
 local function zone()
     local name,kind,_,_,_,_,_,map=GetInstanceInfo()
     local r=DungeonChromieSession
-    if kind~="party" or IsInRaid() then
+    if not supportedInstance(kind,map) then
         outside=kind=="none"
         if r and r.enteredAt then r.outside=r.outside or now() else DungeonChromieSession=nil end
         encounters,bossUnits={},{}
@@ -550,7 +553,11 @@ local function zone()
     visit.fresh=crossed and not progressBlock(visit) or false
     if crossed then captureDoor(DungeonChromieSession) end
     encounters,bossUnits={},{}
-    if #choices==1 then choose(choices[1].key) end
+    if #choices==1 then
+        choose(choices[1].key)
+    elseif map==D.byKey.ubrs.map and D.groupSize()>D.maxMembers("lbrs") then
+        choose("ubrs")
+    end
     D.askForPull(visit)
 end
 
@@ -568,7 +575,7 @@ local function finish()
     end
     local notice=D.levelNotice(r)
     if notice or not r.fresh then D.say(notice or L[r.practiceReason] or L.practice) return end
-    if #r.members<2 or r.changed or groupKey(members())~=groupKey(r.members) then
+    if #r.members<2 or #r.members>D.maxMembers(r.key) or #r.members~=D.groupSize() or r.changed or groupKey(members())~=groupKey(r.members) then
         D.say(L.unranked)
         return
     end
@@ -663,8 +670,8 @@ end
 
 local function deathInside(unit,r)
     local zone,kind,_,_,_,_,_,map=GetInstanceInfo()
-    if r.outside or kind~="party" or map~=r.map or zone~=r.zone then return false end
-    if unit=="player" then return true end
+    if r.outside or not supportedInstance(kind,map) or map~=r.map or zone~=r.zone then return false end
+    if unit=="player" or (IsInRaid() and UnitIsUnit(unit,"player")) then return true end
     local own,other=unitInstanceID("player"),unitInstanceID(unit)
     if own and other then return own==other end
     local visible=UnitIsVisible and UnitIsVisible(unit)
@@ -680,8 +687,7 @@ local function trackDeath(r,guid,dead,unit)
             -- Remember outside deaths too, so entering as a ghost cannot add a death.
             r.dead[guid]=true
             if not unit then
-                for i=0,GetNumSubgroupMembers() do
-                    local token=i==0 and "player" or "party"..i
+                for token in D.groupUnits(true) do
                     if UnitGUID(token)==guid then unit=token break end
                 end
             end
@@ -693,8 +699,9 @@ end
 local function partyActor(guid)
     if not guid then return false end
     if guid==UnitGUID("player") or guid==UnitGUID("pet") then return true end
-    for i=1,GetNumSubgroupMembers() do
-        if guid==UnitGUID("party"..i) or guid==UnitGUID("partypet"..i) then return true end
+    for unit in D.groupUnits(false) do
+        local pet=unit:gsub("(%d+)$","pet%1")
+        if guid==UnitGUID(unit) or guid==UnitGUID(pet) then return true end
     end
     return false
 end
@@ -708,7 +715,8 @@ local attackOutcome={
 
 local function visiblePartyUnit(unit)
     if unit=="player" then return true end
-    if unit~="pet" and not unit:match("^party[1-4]$") and not unit:match("^partypet[1-4]$") then return false end
+    if unit~="pet" and not unit:match("^party[1-4]$") and not unit:match("^partypet[1-4]$")
+        and not unit:match("^raid%d+$") and not unit:match("^raidpet%d+$") then return false end
     if not UnitIsVisible then return false end
     local visible=UnitIsVisible(unit)
     return readable(visible) and visible
@@ -785,7 +793,7 @@ local function roster()
     local r=DungeonChromieSession
     if not r or not r.enteredAt or r.outside or r.done then return end
     local current=members()
-    if r.start and not r.changed and #current==GetNumSubgroupMembers()+1 and
+    if r.start and not r.changed and #current==D.groupSize() and
         groupKey(current)~=groupKey(r.members) then
         r.changed=true
         D.say(L.groupChanged)
@@ -804,7 +812,7 @@ events:SetScript("OnEvent",function(_,event,...)
     if UnitIsDeadOrGhost and (event=="UNIT_FLAGS" or event=="UNIT_HEALTH" or event=="PLAYER_DEAD"
         or event=="PLAYER_ALIVE" or event=="PLAYER_UNGHOST") then
         local unit=(event=="UNIT_FLAGS" or event=="UNIT_HEALTH") and (...) or "player"
-        if unit=="player" or unit:match("^party%d$") then
+        if unit=="player" or unit:match("^party%d$") or unit:match("^raid%d+$") then
             trackDeath(DungeonChromieSession,UnitGUID(unit),UnitIsDeadOrGhost(unit),unit)
         end
     end
@@ -834,8 +842,7 @@ events:SetScript("OnEvent",function(_,event,...)
     elseif event=="INSPECT_READY" then
         local guid=...
         if requested and requested==guid then
-            for i=1,4 do
-                local unit="party"..i
+            for unit in D.groupUnits(false) do
                 if UnitGUID(unit)==guid then
                     local name=inspectSpec(unit)
                     if name then D.noteSpec(guid,name) end
