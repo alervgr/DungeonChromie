@@ -1,5 +1,10 @@
 # DungeonChromie
 
+## 1.11.3
+
+- When a player's specialization is unknown, DungeonChromie estimates it from the talent branch with the most points. The ≈ symbol marks an estimate. Confirmed specializations take priority, and a tie leaves the specialization unknown.
+- Estimates also appear in older runs with saved talent trees and can be made from an inspected teammate's talents even if they do not use DungeonChromie.
+
 ## 1.11.2
 
 - Saved runs and boss details now show class-colored damage and healing bars with exact totals. Players are sorted by damage, and each column scales to its highest value.

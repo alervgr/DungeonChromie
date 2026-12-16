@@ -7,10 +7,10 @@ function D.say(msg) print("|cffffcb65DungeonChromie|r  "..msg) end
 
 -- Forever exposes the class as a specialization. The actual branches have
 -- localized names and separate spent-point totals in the active trait config.
-local function talentBranch()
+local function talentBranch(inspectConfig)
     local traits=C_Traits
     if not traits or not traits.GetConfigInfo or not traits.GetGroupDisplayInfoByTreeID or not traits.GetGroupCurrencyInfo then return end
-    local config=C_ClassTalents and C_ClassTalents.GetActiveConfigID and C_ClassTalents.GetActiveConfigID()
+    local config=inspectConfig or C_ClassTalents and C_ClassTalents.GetActiveConfigID and C_ClassTalents.GetActiveConfigID()
     local api=C_SpecializationInfo
     if not config and api and api.GetActiveSpecGroup and api.GetCombatConfigIDForSpecGroup then
         local group=api.GetActiveSpecGroup()
@@ -18,6 +18,7 @@ local function talentBranch()
     end
     local info=config and traits.GetConfigInfo(config)
     local winner,points,order=nil,0,math.huge
+    local tied=false
     for _,tree in ipairs(info and info.treeIDs or {}) do
         local names,ids={},{}
         for _,g in ipairs(traits.GetGroupDisplayInfoByTreeID(tree) or {}) do
@@ -33,6 +34,7 @@ local function talentBranch()
                 local spent=currency and (currency.spent or currency.spentInTree) or 0
                 if group and spent>0 then
                     local index=group.orderIndex or group.groupID
+                    if spent>=points then tied=spent==points end
                     if spent>points or (spent==points and index<order) then
                         winner,points,order=group.displayName,spent,index
                     end
@@ -40,6 +42,7 @@ local function talentBranch()
             end
         end
     end
+    if inspectConfig and tied then return end
     return winner
 end
 
@@ -885,13 +888,24 @@ events:SetScript("OnEvent",function(_,event,...)
             for unit in D.groupUnits(false) do
                 if UnitGUID(unit)==guid then
                     local live=DungeonChromieSession
+                    local inspected
                     if live and not live.done and not live.outside then
                         for _,m in ipairs(live.members) do
-                            if m.guid==guid and not m.talents then m.talents=D.readTalents(true) end
+                            if m.guid==guid then
+                                inspected=m
+                                if not m.talents then m.talents=D.readTalents(true) end
+                                break
+                            end
                         end
                     end
                     local name=inspectSpec(unit)
-                    if name then D.noteSpec(guid,name) end
+                    if name then
+                        D.noteSpec(guid,name)
+                    elseif inspected and D.memberSpec(inspected)==L.unknown then
+                        local config=Constants and Constants.TraitConsts and Constants.TraitConsts.INSPECT_TRAIT_CONFIG_ID or -1
+                        local ok,branch=pcall(talentBranch,config)
+                        if ok and branch then D.noteSpec(guid,"≈ "..branch) end
+                    end
                 end
             end
             requested=nil

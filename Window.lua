@@ -658,7 +658,7 @@ function D.refresh(reset)
             for i,entry in ipairs(entries) do
                 local m=entry.member
                 local name=playerLabel(m)
-                local info=L.member:format(name,m.race,D.displaySpec(m.spec),tonumber(m.level) or 0)
+                local info=L.member:format(name,m.race,D.memberSpec(m),tonumber(m.level) or 0)
                 local item=row(info)
                 if showStats then
                     item.text=i..".   "..name

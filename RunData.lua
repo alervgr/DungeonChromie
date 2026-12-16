@@ -127,6 +127,36 @@ function D.decodeTrees(data)
     if #groups==3 then return groups end
 end
 
+-- Resolve from this run's snapshot, including records received from peers.
+-- Keep the stored spec intact so a later report can supply a confirmed one.
+function D.memberSpec(m)
+    local spec=D.displaySpec(m.spec)
+    if spec~=D.L.unknown and spec~="Unknown" and spec~="" then return spec end
+    local groups=D.decodeTrees(m.talents)
+    local best,highest=nil,0
+    for _,g in ipairs(groups or {}) do
+        local points=g.points
+        if points==0 then
+            -- Some inspect configs expose ranks but return zero branch currency.
+            for _,node in ipairs(g.nodes) do points=points+node.rank end
+        end
+        if points>highest then best,highest=g,points
+        elseif points==highest then best=nil end
+    end
+    if not best then return D.L.unknown end
+    local name=best.name
+    if C_Traits and C_Traits.GetGroupDisplayInfoByTreeID then
+        local ok,info=pcall(C_Traits.GetGroupDisplayInfoByTreeID,best.tree)
+        for _,group in ipairs(ok and info or {}) do
+            if group.groupID==best.id and group.displayName and group.displayName~="" then
+                name=group.displayName
+                break
+            end
+        end
+    end
+    return "≈ "..name
+end
+
 local function snapshot(config)
     local traits=C_Traits
     local info=traits.GetConfigInfo(config)

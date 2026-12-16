@@ -1,4 +1,6 @@
 local D={}
+GetLocale=function() return "enUS" end
+assert(loadfile("Locale.lua"))("DungeonChromie",D)
 local tick
 C_Timer={NewTicker=function(_,fn) tick=fn end}
 GetTime=function() return 100 end
@@ -50,6 +52,13 @@ for _,names in ipairs(classes) do
         assert(not D.decodeTrees(encoded:gsub("%+2","+9")))
     end
 end
+local saved="@12~1~First~0~1:1:101:2:5/12~2~Second~0~1:1:102:0:3/12~3~Third~1~1:1:103:1:1"
+C_Traits.GetGroupDisplayInfoByTreeID=function() return {{groupID=1,displayName="Restoration"}} end
+assert(D.memberSpec({spec="?",talents=saved})=="≈ Restoration")
+assert(D.memberSpec({spec="Balance",talents=saved})=="Balance")
+assert(D.memberSpec({spec="?",talents=saved:gsub("Third~1","Third~2")})==D.L.unknown)
+assert(D.memberSpec({spec="Sin determinar",talents="101:2"})==D.L.unknown)
+assert(D.memberSpec({talents=saved:gsub("Third~1","Third~0"):gsub(":2:5",":0:5"):gsub("103:1:1","103:0:1")})==D.L.unknown)
 print("OK: nine class layouts, inspected builds, saved ranks, empty branches and prerequisite links")
 local function combat(start,stop,map,damage,kill)
     return {
