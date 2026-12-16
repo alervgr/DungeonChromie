@@ -38,7 +38,7 @@ local function newClient(name)
             end
         end
     end}
-    for _,file in ipairs({"Catalog","BossPortraits","Records","Sharing"}) do
+    for _,file in ipairs({"Catalog","BossPortraits","Records","RunData","Sharing"}) do
         setfenv(assert(loadfile(file..".lua")),env)("DungeonChromie",D)
     end
     return c
@@ -59,6 +59,12 @@ for i=1,5 do
         {guid="Player-Otro",name="Otro",race="Elfo",spec="Furia",level=60}},
         splits={{id="e2801",name="Gandling",at=t,duration=15}}})
 end
+local source=a.D.board("scholo")[1]
+local spells={}
+for i=1,50 do spells[i]=(10000+i)..":1" end
+source.members[1].talents=table.concat(spells,",")
+source.members[1].stats={1250,500}
+source.members[1].bossStats={e2801={600,300}}
 a.near="Bea"
 a.fire("NAME_PLATE_UNIT_ADDED","nameplate1")
 drain()
@@ -77,12 +83,16 @@ drain()
 assert(#d.D.board("scholo")==5 and d.D.board("scholo")[1].total==81)
 assert(#d.D.scores()==2 and d.D.board("scholo")[1].members[1].spec=="Fuego")
 assert(d.D.scores()[1].class=="MAGE" and d.D.board("scholo")[1].members[2].class==nil)
+local remote=d.D.board("scholo")[1].members[1]
+assert(remote.talents==source.members[1].talents and remote.stats[2]==500 and remote.bossStats.e2801[1]==600)
+source.members[1].stats[1]=1600
 time=time+700
 a.ticks[30]()
 b.ticks[30]()
 a.fire("PLAYER_TARGET_CHANGED")
 drain()
 assert(a.sentRuns==5 and b.sentRuns==5)
+assert(b.D.board("scholo")[1].members[1].stats[1]==1600)
 print("OK: proximity -> party -> guild, paginated history, forwarding and deduplication")
 
 local routeRun={id="Player-Ana:scholo:13000",key="scholo",total=120,deaths=4,

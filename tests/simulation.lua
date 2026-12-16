@@ -359,6 +359,27 @@ for _,f in ipairs(frames) do
     if rawget(f,"item") and f.item.boss=="e2801" then face=f.portrait end
 end
 assert(face and face:IsShown() and face.display==11070)
+local selectedAction
+MenuUtil={CreateContextMenu=function(_,populate)
+    populate(nil,{CreateButton=function(_,caption,action)
+        assert(caption==D.L.viewTalents)
+        selectedAction=action
+    end})
+end}
+firstRow():OnClick("RightButton")
+assert(selectedAction)
+selectedAction()
+assert(visibleText(D.L.noTalents))
+firstRow():OnClick()
+assert(firstRow().item.talents and visibleText("Jandice"))
+local recorded=D.board("scholo")[1].members[1]
+recorded.talents="@12~1~First~2~1:1:101:2:5/12~2~Second~0~2:1:102:0:3/12~3~Third~1~1:2:103:1:1"
+firstRow():OnClick("RightButton")
+selectedAction()
+assert(visibleText("First") and visibleText("Second") and visibleText("Third"))
+assert(visibleText("2/5") and visibleText("0/3") and visibleText("1/1"))
+recorded.talents=nil
+MenuUtil=nil
 findButton(D.L.individual):OnClick()
 assert(firstRow().item.text:find("|TInterface",1,true) and firstRow().item.value:match("%d+"))
 -- Forever reports the class as the specialization, regardless of build.

@@ -1,0 +1,301 @@
+local _, D = ...
+
+-- A complete snapshot includes empty slots' talents as well as purchased ranks.
+-- Each branch carries its display identity, spent points and normalized grid.
+local function treeSnapshot(config,tree)
+    local api=C_Traits
+    if not api.GetGroupDisplayInfoByTreeID then return end
+    local groups,byID,ids={},{},{}
+    for _,g in ipairs(api.GetGroupDisplayInfoByTreeID(tree) or {}) do
+        if g.groupID and g.displayName and g.displayName~="" then
+            local branch={id=g.groupID,name=g.displayName,order=g.orderIndex or g.groupID,nodes={}}
+            groups[#groups+1]=branch
+            byID[g.groupID]=branch
+            ids[#ids+1]=g.groupID
+        end
+    end
+    if #groups~=3 then return end
+    table.sort(groups,function(a,b)
+        if a.order==b.order then return a.id<b.id end
+        return a.order<b.order
+    end)
+    if api.GetGroupCurrencyInfo then
+        local ok,currencies=pcall(api.GetGroupCurrencyInfo,config,ids)
+        for _,value in ipairs(ok and currencies or {}) do
+            local group=byID[value.traitNodeGroupID]
+            local currency=value.currencyInfos and value.currencyInfos[1]
+            if group and currency then group.points=currency.spent or currency.spentInTree end
+        end
+    end
+    local levels={}
+    for _,id in ipairs(api.GetTreeNodes(tree)) do
+        local n=api.GetNodeInfo(config,id)
+        if not n then return end
+        for _,groupID in ipairs(n.groupIDs or {}) do
+            local group=byID[groupID]
+            if group and n.isVisible~=false then
+                local entryID=n.activeEntry and n.activeEntry.entryID or n.entryIDs and n.entryIDs[1]
+                if entryID then
+                    local entry=api.GetEntryInfo(config,entryID)
+                    local def=entry and entry.definitionID and api.GetDefinitionInfo(entry.definitionID)
+                    local spell=def and (def.spellID or def.overriddenSpellID)
+                    if not spell or not n.posX or not n.posY then return end
+                    local rank=math.max(n.activeRank or 0,n.ranksPurchased or 0)
+                    local maximum=n.maxRanks or entry.maxRanks
+                    if not rank or not maximum or maximum<1 or rank>maximum then return end
+                    table.insert(group.nodes,{x=n.posX,y=n.posY,id=spell,nodeID=id,rank=rank,max=maximum,
+                        edges=n.visibleEdges or {}})
+                    levels[n.posY]=true
+                end
+                break
+            end
+        end
+    end
+    local function coordinates(values)
+        local sorted={}
+        for value in pairs(values) do sorted[#sorted+1]=value end
+        table.sort(sorted)
+        local result={}
+        for i,value in ipairs(sorted) do result[value]=i end
+        return result
+    end
+    local rows=coordinates(levels)
+    local encoded={}
+    for _,g in ipairs(groups) do
+        if #g.nodes==0 then return end
+        local xs,sum={},0
+        for _,n in ipairs(g.nodes) do xs[n.x]=true sum=sum+n.rank end
+        local cols=coordinates(xs)
+        table.sort(g.nodes,function(a,b)
+            if a.y==b.y then return a.x<b.x end
+            return a.y<b.y
+        end)
+        local parts,indices={},{}
+        for i,n in ipairs(g.nodes) do indices[n.nodeID]=i end
+        for _,n in ipairs(g.nodes) do
+            local fields={cols[n.x],rows[n.y],n.id,n.rank,n.max}
+            local links={}
+            for _,edge in ipairs(n.edges) do
+                local index=indices[edge.targetNode]
+                if index and (edge.type==2 or edge.type==3) then links[#links+1]=index end
+            end
+            table.sort(links)
+            local token=table.concat(fields,":")
+            if #links>0 then token=token.."+"..table.concat(links,"+") end
+            parts[#parts+1]=token
+        end
+        local name=g.name:gsub("[%c|;/~]"," ")
+        encoded[#encoded+1]=table.concat({tree,g.id,name,g.points or sum,table.concat(parts,",")},"~")
+    end
+    return "@"..table.concat(encoded,"/")
+end
+
+function D.decodeTrees(data)
+    if type(data)~="string" or data:sub(1,1)~="@" or #data>4500 then return end
+    local groups={}
+    for group in (data:sub(2).."/"):gmatch("(.-)/") do
+        local tree,id,name,points,nodes=group:match("^(%d+)~(%d+)~([^~;/|%c]+)~(%d+)~(.+)$")
+        if not tree or #tree>9 or #id>9 or #name>96 or #points>3 or #groups>=3 then return end
+        local g={tree=tonumber(tree),id=tonumber(id),name=name,points=tonumber(points),nodes={},cols=1,rows=1}
+        local occupied={}
+        for token in (nodes..","):gmatch("(.-),") do
+            local values,edges=token:match("^([^+]+)(.*)$")
+            local x,y,spell,rank,max=(values or ""):match("^(%d+):(%d+):(%d+):(%d+):(%d+)$")
+            if not x or #spell>9 then return end
+            x,y,spell,rank,max=tonumber(x),tonumber(y),tonumber(spell),tonumber(rank),tonumber(max)
+            if x<1 or x>8 or y<1 or y>12 or max<1 or max>99 or rank>max or spell<1 then return end
+            local slot=y*10+x
+            if occupied[slot] then return end
+            occupied[slot]=true
+            g.cols,g.rows=math.max(g.cols,x),math.max(g.rows,y)
+            local links={}
+            while edges~="" do
+                local target,rest=edges:match("^%+(%d+)(.*)$")
+                if not target or #target>2 or #links>=8 then return end
+                links[#links+1]=tonumber(target)
+                edges=rest
+            end
+            g.nodes[#g.nodes+1]={x=x,y=y,spell=spell,rank=rank,max=max,links=links}
+        end
+        for i,n in ipairs(g.nodes) do
+            for _,target in ipairs(n.links) do
+                if not g.nodes[target] or target==i then return end
+            end
+        end
+        groups[#groups+1]=g
+    end
+    if #groups==3 then return groups end
+end
+
+local function snapshot(config)
+    local traits=C_Traits
+    local info=traits.GetConfigInfo(config)
+    for _,tree in ipairs(info.treeIDs) do
+        local ok,encoded=pcall(treeSnapshot,config,tree)
+        if ok and encoded and D.decodeTrees(encoded) then return encoded end
+    end
+    local entries={}
+    for _,tree in ipairs(info.treeIDs) do
+        for _,id in ipairs(traits.GetTreeNodes(tree)) do
+            local node=traits.GetNodeInfo(config,id)
+            local active=node and node.activeEntry
+            local rank=node and (node.activeRank or node.ranksPurchased)
+            if active and rank and rank>0 then
+                local entry=traits.GetEntryInfo(config,active.entryID)
+                local definition=entry and traits.GetDefinitionInfo(entry.definitionID)
+                if definition and definition.spellID then
+                    entries[#entries+1]=definition.spellID..":"..rank
+                end
+            end
+        end
+    end
+    table.sort(entries)
+    if #entries>0 then return table.concat(entries,",") end
+end
+
+function D.readTalents(inspect)
+    if not C_Traits then return end
+    local ok,result=pcall(function()
+        local config
+        if inspect then
+            config=Constants and Constants.TraitConsts and Constants.TraitConsts.INSPECT_TRAIT_CONFIG_ID or -1
+        else
+            config=C_ClassTalents and C_ClassTalents.GetActiveConfigID()
+            if not config and C_SpecializationInfo then
+                config=C_SpecializationInfo.GetCombatConfigIDForSpecGroup(C_SpecializationInfo.GetActiveSpecGroup())
+            end
+        end
+        if config then return snapshot(config) end
+    end)
+    if ok then return result end
+end
+
+-- Keep independent totals for completed Details segments, even after Details
+-- evicts them. Re-reading a segment replaces its snapshot after parser updates.
+local function collect(r)
+    if not Details or not Details.GetCombatSegments or not r.start or not r.meterStart then return end
+    if InCombatLockdown and InCombatLockdown() then return end
+    local cutoff=r.meterEnd or GetTime()
+    local members={}
+    for _,m in ipairs(r.members) do members[m.guid]=true end
+    for _,combat in ipairs(Details:GetCombatSegments()) do
+        local start,stop=combat:GetStartTime(),combat:GetEndTime()
+        if combat.mapId==r.map and not combat.is_mythic_dungeon_segment and start and stop and
+            start>=r.meterStart-1 and start<=cutoff and stop>=start and stop<=cutoff+8 then
+            local values={}
+            for attribute=1,2 do
+                for _,actor in combat:GetContainer(attribute):ListActors() do
+                    if members[actor.serial] and type(actor.total)=="number" and actor.total>=0 then
+                        local v=values[actor.serial] or {}
+                        values[actor.serial]=v
+                        v[attribute]=math.floor(actor.total)
+                    end
+                end
+            end
+            if next(values) then
+                local boss=combat:GetBossInfo()
+                local segment={values=values}
+                if boss and boss.killed then
+                    segment.boss=boss.id and "e"..boss.id
+                    segment.name=boss.name
+                end
+                r.meterSegments=r.meterSegments or {}
+                r.meterSegments[start]=segment
+            end
+        end
+    end
+end
+C_Timer.NewTicker(2,function()
+    local r=DungeonChromieSession
+    if r and not r.done and not r.outside then pcall(collect,r) end
+end)
+
+-- Reports from different meters cover overlapping fights. Keep the highest
+-- observed total for each metric instead of adding duplicate observations.
+local function mergeStats(old,new)
+    old=old or {}
+    for i,n in pairs(new) do old[i]=math.max(old[i] or 0,n) end
+    return old
+end
+
+function D.finalizeMeter(r)
+    pcall(collect,r)
+    if not r.meterSegments then return end
+    for _,m in ipairs(r.members) do
+        local totals={}
+        for _,segment in pairs(r.meterSegments) do
+            local v=segment.values[m.guid]
+            if v then
+                for i=1,2 do
+                    if v[i] then totals[i]=(totals[i] or 0)+v[i] end
+                end
+                for _,s in ipairs(r.splits) do
+                    if segment.boss==s.id or segment.name==s.name then
+                        m.bossStats=m.bossStats or {}
+                        m.bossStats[s.id]=mergeStats(m.bossStats[s.id],v)
+                    end
+                end
+            end
+        end
+        if next(totals) then m.stats=mergeStats(m.stats,totals) end
+    end
+end
+
+-- The member extension travels after the legacy run, so older receivers
+-- still accept the original header, roster, splits and end marker.
+function D.memberData(m)
+    local fields={}
+    if m.talents then fields[#fields+1]=(m.selfBuild and "T" or "I")..m.talents end
+    local function append(key,v)
+        fields[#fields+1]=key.."="..(v[1] or "-")..","..(v[2] or "-")
+    end
+    if m.stats then append("r",m.stats) end
+    for key,v in pairs(m.bossStats or {}) do append(key,v) end
+    table.sort(fields)
+    return table.concat(fields,";")
+end
+
+function D.mergeMemberData(m,data,run)
+    local talents,owner,stats,bossStats
+    for field in data:gmatch("[^;]+") do
+        local tag=field:sub(1,1)
+        if tag=="T" or tag=="I" then
+            talents,owner=field:sub(2),tag=="T"
+            if talents:sub(1,1)=="@" then
+                if not D.decodeTrees(talents) then return end
+            else
+                if #talents>2500 then return end
+                for pair in (talents..","):gmatch("(.-),") do
+                    local id,rank=pair:match("^(%d+):(%d+)$")
+                    if not id or #id>9 or #rank>2 or tonumber(rank)<1 then return end
+                end
+            end
+        else
+            local key,a,b=field:match("^([%w]+)=([%d%-]+),([%d%-]+)$")
+            if not key then return end
+            local v={}
+            for i,n in ipairs({a,b}) do
+                if n~="-" then
+                    if not n:match("^%d+$") or #n>14 then return end
+                    v[i]=tonumber(n)
+                end
+            end
+            if key=="r" then stats=v else
+                local found=false
+                for _,s in ipairs(run.splits) do if key==s.id then found=true break end end
+                if not found then return end
+                bossStats=bossStats or {}
+                bossStats[key]=v
+            end
+        end
+    end
+    if talents and (not m.talents or owner and not m.selfBuild or
+        owner==(m.selfBuild==true) and talents>m.talents) then
+        m.talents,m.selfBuild=talents,owner
+    end
+    if stats then m.stats=mergeStats(m.stats,stats) end
+    for k,v in pairs(bossStats or {}) do
+        m.bossStats=m.bossStats or {}
+        m.bossStats[k]=mergeStats(m.bossStats[k],v)
+    end
+end

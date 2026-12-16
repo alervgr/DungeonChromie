@@ -11,6 +11,7 @@ local function run(file,locale,withoutCombatLog)
 end
 run("locales")
 run("peers")
+run("rundata")
 run("simulation","enUS",true)
 for _,locale in ipairs({"enUS","deDE","frFR","esES","esMX","itIT","ptBR","ruRU","koKR","zhCN","zhTW"}) do
     run("simulation",locale)

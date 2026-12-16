@@ -11,6 +11,7 @@
 ## Notes-ruRU: Рейтинги подземелий и забеги на лучшее известное время.
 ## Notes-zhCN: 查看地下城排名，挑战已知最快队伍的纪录。
 ## Notes-zhTW: 查看地城排名，挑戰已知最快隊伍的紀錄。
+## OptionalDeps: Details
 ## Author: alervgr
 ## Version: @project-version@
 ## IconTexture: Interface\AddOns\DungeonChromie\Media\Icon
@@ -30,6 +31,7 @@ Locales/zhTW.lua
 Catalog.lua
 BossPortraits.lua
 Records.lua
+RunData.lua
 Tracker.lua
 Sharing.lua
 Window.lua

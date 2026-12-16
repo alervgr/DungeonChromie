@@ -1,5 +1,11 @@
 # DungeonChromie
 
+## 1.11.0-beta1
+
+- Right-click a player in a saved run and choose **View talents** to see all three class trees, points spent in each branch, talent ranks and prerequisites. Older records with only learned talents still open as a list.
+- DungeonChromie captures your own build at the start and automatically inspects nearby group members outside combat. A player's own shared build takes priority over an inspection.
+- When a group member has Details! Damage Meter and DungeonChromie, recorded damage and healing are automatically shared with the run. Open the run for player totals including wipes, or select a boss for the recorded killing attempt.
+
 ## 1.10.0-beta1
 
 - Upper Blackrock Spire now supports raid groups of up to ten players. A pull from either subgroup starts the shared timer.

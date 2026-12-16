@@ -202,7 +202,20 @@ local function list(parent,x,y,w,count,height)
             field:SetWordWrap(false)
             field:SetJustifyH("RIGHT")
         end
-        b:SetScript("OnClick",function(self) if self.item and self.item.click then self.item.click() end end)
+        b:RegisterForClicks("LeftButtonUp","RightButtonUp")
+        b:SetScript("OnClick",function(self,mouse)
+            local item=self.item
+            if not item then return end
+            if mouse=="RightButton" then
+                if item.talents then
+                    if MenuUtil and MenuUtil.CreateContextMenu then
+                        MenuUtil.CreateContextMenu(self,function(_,menu)
+                            menu:CreateButton(L.viewTalents,item.talents)
+                        end)
+                    else item.talents() end
+                end
+            elseif item.click then item.click() end
+        end)
         b:SetScript("OnEnter",function(self)
             if self.item and self.caption:IsTruncated() then
                 GameTooltip:SetOwner(self,"ANCHOR_RIGHT")
@@ -302,9 +315,11 @@ arrow(index,760,-7,"Down",function() turnPage(1) end)
 local function pageWheel(_,delta) turnPage(delta>0 and -1 or 1) end
 index:SetScript("OnMouseWheel",pageWheel)
 local mode,detail="catalog",nil
+local talentMember,bossDetail
 local brdRoute,signature
 local function selectMode(m)
     mode,detail,signature=m,nil,nil
+    talentMember,bossDetail=nil,nil
     D.refresh(true)
 end
 for i=1,6 do
@@ -352,7 +367,7 @@ local compare=button(window,L.sameBosses,13,-414,242,function()
     elseif detail then
         signature=D.routeSignature(detail)
     end
-    detail=nil
+    detail,talentMember,bossDetail=nil,nil,nil
     D.refresh(true)
 end)
 local groups=button(window,L.groups,82,-53,113,function() first=1 selectMode("catalog") end)
@@ -418,8 +433,106 @@ end
 local function row(text,active,click,value,middle,boss)
     return {text=text,active=active,click=click,value=value,middle=middle,boss=boss}
 end
+-- Read-only historical view. Keep the three branches on one grid even when
+-- the inspected character is offline or belongs to a different class.
+local trees=CreateFrame("Frame",nil,window,"BackdropTemplate")
+trees:SetPoint("TOPLEFT",2,-101)
+trees:SetSize(800,397)
+trees:SetFrameLevel(window:GetFrameLevel()+15)
+trees:EnableMouse(true)
+skin(trees,.036,.047,.049)
+trees:Hide()
+local treeTitle=label(trees,"GameFontNormalLarge",18,-12)
+button(trees,"‹  "..(BACK or L.groups),665,-7,122,function()
+    talentMember=nil
+    D.refresh(true)
+end)
+local branches={}
+for i=1,3 do
+    local branch=CreateFrame("Frame",nil,trees,"BackdropTemplate")
+    branch:SetSize(255,347)
+    branch:SetPoint("TOPLEFT",11+(i-1)*262,-40)
+    skin(branch,.075,.082,.080)
+    branch.heading=label(branch,"GameFontNormal",10,-9)
+    branch.heading:SetWidth(198)
+    branch.points=label(branch,"GameFontHighlight",207,-9)
+    rect(branch,"ARTWORK",7,-32,241,1,.46,.32,.16)
+    branch.buttons={}
+    branch.lines={}
+    branches[i]=branch
+end
+local function showTrees(member,groups)
+    local height,cols=1,1
+    local names={}
+    if C_Traits and C_Traits.GetGroupDisplayInfoByTreeID then
+        local ok,info=pcall(C_Traits.GetGroupDisplayInfoByTreeID,groups[1].tree)
+        for _,g in ipairs(ok and info or {}) do names[g.groupID]=g.displayName end
+    end
+    for _,g in ipairs(groups) do height=math.max(height,g.rows) cols=math.max(cols,g.cols) end
+    local stepX=math.min(56,240/cols)
+    local stepY=math.min(48,301/height)
+    local size=math.floor(math.min(37,stepX-4,stepY-5))
+    treeTitle:SetText(playerLabel(member).."   ·   "..(TALENTS or L.viewTalents))
+    for i,g in ipairs(groups) do
+        local branch=branches[i]
+        branch.heading:SetText(names[g.id] or g.name)
+        branch.points:SetText(g.points)
+        for j,n in ipairs(g.nodes) do
+            local b=branch.buttons[j]
+            if not b then
+                b=CreateFrame("Button",nil,branch,"BackdropTemplate")
+                skin(b,.05,.05,.05)
+                b.icon=b:CreateTexture(nil,"ARTWORK")
+                b.icon:SetPoint("TOPLEFT",2,-2)
+                b.icon:SetPoint("BOTTOMRIGHT",-2,2)
+                b.rank=b:CreateFontString(nil,"OVERLAY","NumberFontNormalSmall")
+                b.rank:SetPoint("BOTTOMRIGHT",1,-2)
+                b:SetScript("OnEnter",function(self)
+                    GameTooltip:SetOwner(self,"ANCHOR_RIGHT")
+                    GameTooltip:SetSpellByID(self.node.spell)
+                    GameTooltip:AddLine(self.node.rank.."/"..self.node.max,1,.82,.4)
+                    GameTooltip:Show()
+                end)
+                b:SetScript("OnLeave",function() GameTooltip:Hide() end)
+                branch.buttons[j]=b
+            end
+            b.node=n
+            b:ClearAllPoints()
+            b:SetPoint("TOPLEFT",(255-g.cols*stepX)/2+(n.x-.5)*stepX-size/2,-40-(n.y-1)*stepY)
+            b:SetSize(size,size)
+            local spell=C_Spell and C_Spell.GetSpellInfo(n.spell)
+            b.icon:SetTexture(spell and spell.iconID or 134400)
+            b.icon:SetDesaturated(n.rank==0)
+            b.rank:SetText(n.rank.."/"..n.max)
+            if n.rank>0 then b:SetBackdropBorderColor(unpack(gold))
+            else b:SetBackdropBorderColor(.26,.26,.26) end
+            b:Show()
+        end
+        for j=#g.nodes+1,#branch.buttons do branch.buttons[j]:Hide() end
+        local count=0
+        for j,n in ipairs(g.nodes) do
+            for _,target in ipairs(n.links) do
+                count=count+1
+                local line=branch.lines[count]
+                if not line then
+                    line=branch:CreateLine(nil,"ARTWORK")
+                    line:SetThickness(2)
+                    branch.lines[count]=line
+                end
+                line:SetStartPoint("CENTER",branch.buttons[j])
+                line:SetEndPoint("CENTER",branch.buttons[target])
+                if g.nodes[target].rank>0 then line:SetColorTexture(.74,.57,.29)
+                else line:SetColorTexture(.27,.26,.23) end
+                line:Show()
+            end
+        end
+        for j=count+1,#branch.lines do branch.lines[j]:Hide() end
+    end
+    trees:Show()
+end
 function D.refresh(reset)
     if not window:IsShown() or not DungeonChromieDB then return end
+    trees:Hide()
     local isGroup=mode=="catalog" or mode=="group"
     groups:SetBackdropColor(isGroup and .24 or .095,isGroup and .18 or .105,.10)
     individual:SetBackdropColor(mode=="points" and .24 or .095,mode=="points" and .18 or .105,.10)
@@ -475,13 +588,53 @@ function D.refresh(reset)
         end
     elseif detail then
         title:SetText(D.byKey[detail.key].name.."   "..D.clock(detail.total).."   "..deaths(detail))
-        for _,m in ipairs(detail.members) do
-            rows[#rows+1]=row(L.member:format(playerLabel(m),m.race,D.displaySpec(m.spec),tonumber(m.level) or 0))
+        local function back()
+            talentMember,bossDetail=nil,nil
+            D.refresh(true)
         end
-        local boss,fight,elapsed=L.columns:match("^(.-)%s*/%s*(.-)%s*/%s*(.-)$")
-        rows[#rows+1]=row(boss,true,nil,elapsed,fight)
-        for _,b in ipairs(detail.splits) do
-            rows[#rows+1]=row(b.name,false,nil,D.clock(b.at),b.duration and D.clock(b.duration) or "—",b.id or "")
+        local function memberRow(m,stats)
+            local player=m
+            local item=row(L.member:format(playerLabel(m),m.race,D.displaySpec(m.spec),tonumber(m.level) or 0),
+                false,nil,stats and (stats[2] or "—"),stats and (stats[1] or "—"))
+            item.talents=function()
+                talentMember=player
+                D.refresh(true)
+            end
+            rows[#rows+1]=item
+        end
+        if talentMember then
+            local groups=D.decodeTrees(talentMember.talents)
+            if groups then
+                showTrees(talentMember,groups)
+                return
+            end
+            title:SetText(playerLabel(talentMember).."   ·   "..(TALENTS or L.viewTalents))
+            rows[1]=row("‹  "..(BACK or L.groups),true,function() talentMember=nil D.refresh(true) end)
+            for spell,rank in (talentMember.talents or ""):gmatch("(%d+):(%d+)") do
+                local info=C_Spell and C_Spell.GetSpellInfo(tonumber(spell))
+                local text=info and info.name or "#"..spell
+                if info and info.iconID then text="|T"..info.iconID..":18|t  "..text end
+                rows[#rows+1]=row(text,false,nil,rank)
+            end
+            if #rows==1 then rows[2]=row(L.noTalents) end
+        elseif bossDetail then
+            title:SetText(bossDetail.name)
+            rows[1]=row("‹  "..(BACK or L.groups),true,back,HEALING or L.healing,DAMAGE or L.damage)
+            for _,m in ipairs(detail.members) do
+                memberRow(m,m.bossStats and m.bossStats[bossDetail.id] or {})
+            end
+        else
+            local hasStats=false
+            for _,m in ipairs(detail.members) do if m.stats then hasStats=true break end end
+            if hasStats then rows[1]=row(D.byKey[detail.key].name,true,nil,HEALING or L.healing,DAMAGE or L.damage) end
+            for _,m in ipairs(detail.members) do memberRow(m,hasStats and (m.stats or {})) end
+            local boss,fight,elapsed=L.columns:match("^(.-)%s*/%s*(.-)%s*/%s*(.-)$")
+            rows[#rows+1]=row(boss,true,nil,elapsed,fight)
+            for _,b in ipairs(detail.splits) do
+                local split=b
+                rows[#rows+1]=row(b.name,false,function() bossDetail=split D.refresh(true) end,
+                    D.clock(b.at),b.duration and D.clock(b.duration) or "—",b.id or "")
+            end
         end
     else
         title:SetText(signature and L.sameBosses or brd and (route=="full" and L.fullBRD or L.emperorRoute) or D.byKey[D.selected].name)

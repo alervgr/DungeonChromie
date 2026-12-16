@@ -72,6 +72,67 @@ function D.requestRecord(key,record,route,signature)
     send(partyChannel(),op,key,limit,filter)
     if IsInGuild() then send("GUILD",op,key,limit,filter) end
 end
+local function knownRun(id)
+    local runs=DungeonChromieDB.partyRuns
+    if runs[id] then return runs[id] end
+    local prefix,stamp=id:match("^(.*:)(%d+)$")
+    if prefix and #stamp<=10 then
+        for offset=-2,2 do
+            local r=runs[prefix..(tonumber(stamp)+offset)]
+            if r then return r end
+        end
+    end
+end
+local function memberByGUID(r,guid)
+    for _,m in ipairs(r.members) do if m.guid==guid then return m end end
+end
+local function transmitData(r,ch,target)
+    if not ch then return end
+    for _,m in ipairs(r.members) do
+        local data=D.memberData(m)
+        local size=230-#r.id-#m.guid
+        if data~="" and size>0 then
+            local parts=math.ceil(#data/size)
+            for i=1,parts do
+                enqueue(ch,target,"X",r.id,m.guid,i,parts,data:sub((i-1)*size+1,i*size))
+            end
+        end
+    end
+end
+function D.publishData(r)
+    local saved=knownRun(r.id)
+    if not saved then return end
+    if saved~=r then
+        for _,m in ipairs(r.members) do
+            local target=memberByGUID(saved,m.guid)
+            if target then D.mergeMemberData(target,D.memberData(m),saved) end
+        end
+    end
+    transmitData(r,partyChannel())
+    if IsInGuild() then transmitData(r,"GUILD") end
+    if D.refresh then D.refresh() end
+end
+local fragments={}
+local function receiveData(sender,ch,id,guid,index,count,part)
+    if not id or #id>100 or not part or #part==0 then return end
+    local run=knownRun(id)
+    local member=run and memberByGUID(run,guid)
+    index,count=tonumber(index),tonumber(count)
+    if not member or not index or not count or count~=math.floor(count) or count>64
+        or index~=math.floor(index) or index<1 or index>count then return end
+    local k=sender.."\t"..ch
+    if index==1 then fragments[k]={id=id,guid=guid,count=count,next=1,data="",expires=GetTime()+120} end
+    local f=fragments[k]
+    if not f or f.id~=id or f.guid~=guid or f.count~=count or f.next~=index then return end
+    f.data=f.data..part
+    if #f.data>6000 then fragments[k]=nil return end
+    f.next=index+1
+    if index==count then
+        fragments[k]=nil
+        D.mergeMemberData(member,f.data,run)
+        if D.refresh then D.refresh() end
+    end
+end
 local function transmit(r,ch,target)
     if not ch then return end
     serial=serial+1
@@ -84,6 +145,7 @@ local function transmit(r,ch,target)
     end
     for _,s in ipairs(r.splits) do enqueue(ch,target,"S",token,s.id,s.name,s.at,s.duration or "-") end
     enqueue(ch,target,"E",token)
+    transmitData(r,ch,target)
 end
 function D.broadcast(r)
     transmit(r,partyChannel())
@@ -111,16 +173,32 @@ local function beginExchange(sender)
     peers[sender]={ids=ids,index=1,wanted={},expires=GetTime()+120}
     return true
 end
+-- A peer may already have the time but only part of the roster's extra data.
+local function fingerprint(id)
+    local r=id and DungeonChromieDB.partyRuns[id]
+    if not r then return "-" end
+    local items={}
+    for _,m in ipairs(r.members) do
+        local data=D.memberData(m)
+        if data~="" then items[#items+1]=m.guid..":"..data end
+    end
+    if #items==0 then return "-" end
+    table.sort(items)
+    local hash=0
+    local blob=table.concat(items,"|")
+    for i=1,#blob do hash=(hash*31+blob:byte(i))%2147483647 end
+    return tostring(hash)
+end
 local function offer(sender)
     local p=peers[sender]
     if not p or not p.ids or #queue>220 then return end
     local first,second=p.ids[p.index],p.ids[p.index+1]
     if not first then p.ids=nil return end
     p.index=p.index+2
-    whisper(sender,"OFFER",first,second or "-",p.index<=#p.ids and "MORE" or "END")
+    whisper(sender,"OFFER",first,second or "-",p.index<=#p.ids and "MORE" or "END",fingerprint(first),fingerprint(second))
     if p.index>#p.ids then p.ids=nil end
 end
-local function syncMessage(op,ch,sender,t,a,b)
+local function syncMessage(op,ch,sender,t,a,b,c,d)
     if op=="HELLO" or (op=="ACK" and ch=="WHISPER") then
         if t==UnitGUID("player") or not word(t,64) or not beginExchange(sender) then return true end
         contacted[sender]=GetTime()+600
@@ -133,14 +211,21 @@ local function syncMessage(op,ch,sender,t,a,b)
     if not p or p.expires<GetTime() then return true end
     p.expires=GetTime()+120
     if op=="OFFER" then
-        for _,id in ipairs({t,a}) do
+        local fingerprints={c,d}
+        for i,id in ipairs({t,a}) do
             if word(id,100) and id~="-" and not DungeonChromieDB.partyRuns[id] and not p.wanted[id] then
                 p.wanted[id]=true
                 whisper(sender,"GET",id)
+            elseif word(id,100) and DungeonChromieDB.partyRuns[id] and integer(fingerprints[i],0,2147483646)
+                and fingerprints[i]~=fingerprint(id) then
+                whisper(sender,"EXTRA",id)
             end
         end
         if b=="MORE" then whisper(sender,"NEXT") end
     elseif op=="NEXT" then offer(sender)
+    elseif op=="EXTRA" then
+        local r=t and DungeonChromieDB.partyRuns[t]
+        if r and #queue<220 then transmitData(r,ch,sender) end
     elseif op=="GET" then
         local r=t and DungeonChromieDB.partyRuns[t]
         if r and #queue<220 then transmit(r,ch,sender) end
@@ -187,7 +272,11 @@ local function receive(msg,ch,sender)
         end
         return
     end
-    if syncMessage(op,ch,sender,t,a,b) then return end
+    if op=="X" then
+        if ch~="WHISPER" or peers[sender] then receiveData(sender,ch,t,a,b,c,d) end
+        return
+    end
+    if syncMessage(op,ch,sender,t,a,b,c,d) then return end
     if (op=="R" or op=="R2") and ch~="WHISPER" and D.byKey[t] and integer(a,0,604800) then
         if op=="R2" and (not b or not b:match("^[en%d,]+$")) then return end
         local best=D.board(t,t=="brd" and b=="full" and "full" or nil,op=="R2" and b or nil)[1]
@@ -237,6 +326,7 @@ end
 C_Timer.NewTicker(30,function()
     for k,p in pairs(peers) do if p.expires<GetTime() then peers[k]=nil end end
     for k,untilTime in pairs(contacted) do if untilTime<GetTime() then contacted[k]=nil end end
+    for k,p in pairs(fragments) do if p.expires<GetTime() then fragments[k]=nil end end
     for k,p in pairs(pending) do if p.expires<GetTime() then pending[k]=nil end end
 end)
 local f=CreateFrame("Frame")

@@ -73,3 +73,7 @@ L.practiceProgressUnknown = "Тренировка · прогресс боссо
 L.practiceCombat = "Тренировка · бой начался до старта"
 L.practiceEntrance = "Тренировка · позиция у входа не подтверждена"
 L.practicePartyStart = "Тренировка · группа начала тренировочный забег"
+L.viewTalents = "Посмотреть таланты"
+L.noTalents = "Таланты для этого прохождения не записаны."
+L.damage = "Урон"
+L.healing = "Исцеление"

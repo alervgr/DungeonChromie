@@ -123,11 +123,15 @@ end
 local requested,attempted=nil,{}
 C_Timer.NewTicker(3,function()
     local r=DungeonChromieSession
-    if not r or not r.start or r.done or r.outside or not NotifyInspect or not CanInspect or
+    if not r or r.done or r.outside or not NotifyInspect or not CanInspect or
         InCombatLockdown() or (InspectFrame and InspectFrame:IsShown()) then return end
     for unit in D.groupUnits(false) do
         local guid=UnitGUID(unit)
-        if guid and (not specs[guid] or (specs[guid]=="?" or specs[guid]=="Sin determinar")) and
+        local needsBuild=false
+        for _,m in ipairs(r.members) do
+            if m.guid==guid and not m.talents then needsBuild=true break end
+        end
+        if guid and (needsBuild or not specs[guid] or (specs[guid]=="?" or specs[guid]=="Sin determinar")) and
             now()-(attempted[guid] or 0)>24 and CanInspect(unit) and CheckInteractDistance(unit,1) then
             requested,attempted[guid]=guid,now()
             NotifyInspect(unit)
@@ -399,7 +403,19 @@ local function begin(r,stamp,ranked,fromParty)
     r.pull=true
     r.start=stamp
     r.deaths,r.dead=0,{}
+    local previous=r.members
     r.members=members()
+    r.meterStart=GetTime()-(now()-stamp)
+    for _,m in ipairs(r.members) do
+        if m.guid==UnitGUID("player") then
+            m.talents=D.readTalents(false)
+            m.selfBuild=m.talents and true
+        else
+            for _,old in ipairs(previous or {}) do
+                if old.guid==m.guid then m.talents=old.talents break end
+            end
+        end
+    end
     if UnitIsDeadOrGhost then
         for unit in D.groupUnits(true) do
             local dead=UnitIsDeadOrGhost(unit)
@@ -584,9 +600,29 @@ local function finish()
     table.sort(guids)
     local result={id=guids[1]..":"..r.key..":"..(r.start+last.at),
         key=r.key,deaths=r.deaths,total=last.at,members=r.members,splits=r.splits}
+    r.meterEnd=GetTime()
+    D.finalizeMeter(r)
     if D.save(result) then
         D.say(L.completed:format(D.byKey[r.key].name,D.clock(result.total)))
         if D.broadcast then D.broadcast(result) end
+    else
+        D.publishData(result)
+    end
+    if Details then
+        local function collectDelayed()
+            local before={}
+            for i,m in ipairs(r.members) do before[i]=D.memberData(m) end
+            D.finalizeMeter(r)
+            for i,m in ipairs(r.members) do
+                if before[i]~=D.memberData(m) then D.publishData(result) break end
+            end
+        end
+        C_Timer.After(4,collectDelayed)
+        C_Timer.After(15,collectDelayed)
+        C_Timer.After(60,function()
+            collectDelayed()
+            r.meterSegments=nil
+        end)
     end
 end
 
@@ -844,6 +880,12 @@ events:SetScript("OnEvent",function(_,event,...)
         if requested and requested==guid then
             for unit in D.groupUnits(false) do
                 if UnitGUID(unit)==guid then
+                    local live=DungeonChromieSession
+                    if live and not live.done and not live.outside then
+                        for _,m in ipairs(live.members) do
+                            if m.guid==guid and not m.talents then m.talents=D.readTalents(true) end
+                        end
+                    end
                     local name=inspectSpec(unit)
                     if name then D.noteSpec(guid,name) end
                 end
