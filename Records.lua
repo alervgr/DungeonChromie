@@ -145,14 +145,16 @@ function D.scoresFrom(runs)
             local reference=target(r.key,D.isFullBRD(r) and "full" or nil,routeSignature(r),targets)
             local score=points(r.total,reference)
             for _, m in ipairs(r.members) do
-                local p = players[m.guid] or {name=m.name, best={}, points=0, guid=m.guid}
-                p.class=p.class or m.class
-                local old = p.best[r.key] or 0
-                if score > old then
-                    p.points = p.points + score - old
-                    p.best[r.key] = score
+                if not m.missedBoss then
+                    local p = players[m.guid] or {name=m.name, best={}, points=0, guid=m.guid}
+                    p.class=p.class or m.class
+                    local old = p.best[r.key] or 0
+                    if score > old then
+                        p.points = p.points + score - old
+                        p.best[r.key] = score
+                    end
+                    players[m.guid] = p
                 end
-                players[m.guid] = p
             end
         end
     end

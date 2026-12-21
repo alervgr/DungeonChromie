@@ -86,6 +86,7 @@ assert(d.D.scores()[1].class=="MAGE" and d.D.board("scholo")[1].members[2].class
 local remote=d.D.board("scholo")[1].members[1]
 assert(remote.talents==source.members[1].talents and remote.stats[2]==500 and remote.bossStats.e2801[1]==600)
 source.members[1].stats[1]=1600
+source.members[1].missedBoss=true
 time=time+700
 a.ticks[30]()
 b.ticks[30]()
@@ -93,6 +94,9 @@ a.fire("PLAYER_TARGET_CHANGED")
 drain()
 assert(a.sentRuns==5 and b.sentRuns==5)
 assert(b.D.board("scholo")[1].members[1].stats[1]==1600)
+local updated=b.D.board("scholo")[1]
+assert(updated.members[1].missedBoss and #b.D.scoresFrom({updated})==1)
+assert(b.D.scoresFrom({updated})[1].guid==updated.members[2].guid)
 print("OK: proximity -> party -> guild, paginated history, forwarding and deduplication")
 
 local routeRun={id="Player-Ana:scholo:13000",key="scholo",total=120,deaths=4,

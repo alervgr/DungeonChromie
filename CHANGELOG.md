@@ -1,5 +1,10 @@
 # DungeonChromie
 
+## 1.11.4
+
+- Players who join after a recorded boss kill can follow the group's timer. When DungeonChromie confirms they missed the kill, it excludes them from individual scoring and shares that information with other addon users.
+- Entering during an active boss encounter or detecting more defeated bosses than the run recorded marks the partial clear as practice. Players who arrive before the first boss kill can still earn credit.
+
 ## 1.11.3
 
 - When a player's specialization is unknown, DungeonChromie estimates it from the talent branch with the most points. The ≈ symbol marks an estimate. Confirmed specializations take priority, and a tie leaves the specialization unknown.

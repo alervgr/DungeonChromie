@@ -221,7 +221,7 @@ local function updateProgress(r)
     if not GetInstanceLockTimeRemaining then return end
     local ok,_,_,total,killed=pcall(GetInstanceLockTimeRemaining)
     if not ok or (issecretvalue and (issecretvalue(total) or issecretvalue(killed))) then return end
-    if type(killed)=="number" and killed>0 then
+    if type(killed)=="number" and killed>#r.splits then
         r.bossKilled=true
     elseif killed==0 and type(total)=="number" and total>0 then
         r.cleanProgress=true
@@ -394,6 +394,41 @@ function D.levelNotice(r)
     if level>cap then return D.L.levelPractice:format(level,cap) end
 end
 
+-- UnitPosition can expose the instance ID even when coordinates are hidden.
+local function unitInstanceID(unit)
+    if not UnitPosition then return end
+    local ok,_,_,_,id=pcall(UnitPosition,unit)
+    if ok and readable(id) and type(id)=="number" and id>=0 then return id end
+end
+
+-- Until the first boss dies, remember positive evidence of participation.
+-- An out-of-range player may still be inside. Only a different instance ID
+-- proves absence, and a corpse run must not erase earlier participation.
+local function watchParticipants(r,firstKill)
+    if not r.start or r.outside or r.done or #r.splits>0 then return end
+    r.seenInside=r.seenInside or {}
+    local own=unitInstanceID("player")
+    for unit in D.groupUnits(true) do
+        local guid=UnitGUID(unit)
+        local other=unitInstanceID(unit)
+        if readable(guid) and guid then
+            local visible=UnitIsVisible and UnitIsVisible(unit)
+            if unit=="player" or (own and other and own==other) or
+                (not (own and other) and readable(visible) and visible) then
+                r.seenInside[guid]=true
+            elseif firstKill and own and other and not r.seenInside[guid] then
+                for _,m in ipairs(r.members) do
+                    if m.guid==guid then m.missedBoss=true end
+                end
+            end
+        end
+    end
+end
+C_Timer.NewTicker(2.5,function()
+    local r=DungeonChromieSession
+    if r then watchParticipants(r,false) end
+end)
+
 local function begin(r,stamp,ranked,fromParty)
     local reason
     if not r.lateJoin then reason=progressBlock(r) end
@@ -428,6 +463,7 @@ local function begin(r,stamp,ranked,fromParty)
     end
     r.fresh=not reason
     r.splits={}
+    watchParticipants(r,false)
     local notice=D.levelNotice(r)
     if notice or not r.fresh then D.say(notice or L[r.practiceReason] or L.practice) end
     if r.key then
@@ -469,7 +505,7 @@ end
 function D.receivePartyStart(map,stamp,ranked,senderGUID,pull)
     if not pull then return end
     local r=DungeonChromieSession
-    if not r or r.done or r.outside or map~=r.map or not stamp or stamp~=math.floor(stamp) or
+    if not r or r.done or r.lateJoin or r.outside or map~=r.map or not stamp or stamp~=math.floor(stamp) or
         stamp<r.enteredAt or stamp>now()+1 or now()-stamp>10 then return end
     if r.start then
         if senderGUID and (stamp<r.start or (stamp==r.start and r.announcer and senderGUID<r.announcer)) then
@@ -495,11 +531,12 @@ function D.receivePartyStart(map,stamp,ranked,senderGUID,pull)
 end
 -- Late arrivals display the original clock. The clients present at the pull
 -- publish the complete splits and death count when the run finishes.
-function D.joinPull(map,stamp,ranked,sender,entry,deaths)
+function D.joinPull(map,stamp,ranked,sender,entry,deaths,missedBoss)
     local r=DungeonChromieSession
     if not r or r.outside or r.done or r.map~=map or r.enteredAt~=entry or
         not stamp or stamp>entry or entry-stamp>604800 or now()-entry>30 then return end
-    if r.start and r.start<=stamp then return end
+    if r.start and (r.start<stamp or (r.start==stamp and not missedBoss)) then return end
+    if missedBoss then r.bossKilled=true end
     r.lateJoin=true
     if r.start then
         for _,split in ipairs(r.splits) do split.at=split.at+r.start-stamp end
@@ -508,8 +545,9 @@ function D.joinPull(map,stamp,ranked,sender,entry,deaths)
         begin(r,stamp,ranked,true)
     end
     r.announcer=sender
-    r.fresh=ranked
-    r.practiceReason=not ranked and "practicePartyStart" or nil
+    r.fresh=ranked and not r.bossKilled and not r.earlyFight
+    r.practiceReason=r.bossKilled and "practiceBossKilled" or r.earlyFight and "practiceCombat" or
+        not ranked and "practicePartyStart" or nil
     r.deaths=deaths
 end
 
@@ -569,6 +607,11 @@ local function zone()
         enteredAt=now(),cleanProgress=reset or nil,
         needsProgress=not reset and previousProgress or nil}
     local visit=DungeonChromieSession
+    local inEncounter=C_InstanceEncounter and C_InstanceEncounter.IsEncounterInProgress or IsEncounterInProgress
+    if crossed and inEncounter then
+        local ok,active=pcall(inEncounter)
+        if ok and readable(active) and active then visit.earlyFight=true end
+    end
     pcall(D.markMeterEntry,visit)
     entryCombat=inCombat("player") or false
     visit.fresh=crossed and not progressBlock(visit) or false
@@ -593,6 +636,11 @@ local function finish()
     if r.announcer and r.announcer==UnitGUID("player") then
         announceStart(r)
         D.announceParty("finish",L.completed:format(D.byKey[r.key].name,D.clock(last.at)))
+    end
+    updateProgress(r)
+    if r.bossKilled then
+        r.fresh=false
+        r.practiceReason="practiceBossKilled"
     end
     local notice=D.levelNotice(r)
     if notice or not r.fresh then D.say(notice or L[r.practiceReason] or L.practice) return end
@@ -644,6 +692,7 @@ local function split(id,name,start,guid)
         return
     end
     local item={id=id,name=name or L.boss,at=at,duration=start and math.max(0,now()-start),guid=guid}
+    watchParticipants(r,true)
     r.splits[#r.splits+1]=item
     pcall(D.markMeterBoss,r,item)
     if r.start and r.announcer and r.announcer==UnitGUID("player") then
@@ -704,13 +753,6 @@ local function observe()
         if guid then bossUnits[guid]=bossUnits[guid] or now() end
     end
 end
--- UnitPosition can expose the instance ID even when coordinates are hidden.
-local function unitInstanceID(unit)
-    if not UnitPosition then return end
-    local ok,_,_,_,id=pcall(UnitPosition,unit)
-    if ok and readable(id) and type(id)=="number" and id>=0 then return id end
-end
-
 local function deathInside(unit,r)
     local zone,kind,_,_,_,_,_,map=GetInstanceInfo()
     if r.outside or not supportedInstance(kind,map) or map~=r.map or zone~=r.zone then return false end

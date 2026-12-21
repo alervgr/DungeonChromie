@@ -1159,6 +1159,65 @@ local result=assert(D.board("alcaz")[1])
 assert(result.total==161 and #result.members==5 and #D.scores()==5)
 print("OK: 3/5 first attack, late arrivals and full party scoring")
 
+-- A listed party member who first enters after a kill cannot inherit points.
+do
+    local prevPosition=UnitPosition
+    local arrived=false
+    UnitPosition=function(unit)
+        return nil,nil,nil,(unit=="party1" and not arrived) and 0 or env.map
+    end
+    DungeonChromieSession=nil
+    DungeonChromieDB.partyRuns={}
+    nextVisit()
+    attack()
+    kill(3418,"Katerina",20)
+    arrived=true
+    env.clock=env.clock+4
+    local entry=env.clock
+    event("CHAT_MSG_ADDON","DChromieParty1","JOIN\t"..env.map.."\t"..entry,"PARTY","party1-Realm")
+    kill(3409,"Blazeroar",40)
+    local completed=assert(D.board("alcaz")[1])
+    local absent
+    for _,m in ipairs(completed.members) do
+        if m.guid==UnitGUID("party1") then absent=m end
+    end
+    assert(absent.missedBoss and #D.scores()==#completed.members-1)
+    local replica={}
+    D.mergeMemberData(replica,D.memberData(absent),completed)
+    assert(replica.missedBoss)
+    UnitPosition=prevPosition
+
+    -- The late arrival may see combat before the original timer reply.
+    DungeonChromieSession=nil
+    nextVisit()
+    entry=env.clock
+    attack()
+    local reply=table.concat({"ACTIVE",env.map,entry-150,1,entry,0,UnitGUID("player"),1},"\t")
+    event("CHAT_MSG_ADDON","DChromieParty1",reply,"PARTY","party1-Realm")
+    assert(DungeonChromieSession.lateJoin and not DungeonChromieSession.fresh)
+    kill(3409,"Blazeroar",30)
+    assert(#D.board("alcaz")==1)
+
+    -- Even without a peer, entering during a boss or discovering extra
+    -- completed encounters at finish prevents a partial clear.
+    DungeonChromieSession=nil
+    IsEncounterInProgress=function() return true end
+    nextVisit()
+    IsEncounterInProgress=nil
+    attack()
+    kill(3409,"Blazeroar",30)
+    assert(not DungeonChromieSession.fresh and #D.board("alcaz")==1)
+    DungeonChromieSession=nil
+    nextVisit()
+    attack()
+    local previousLock=GetInstanceLockTimeRemaining
+    GetInstanceLockTimeRemaining=function() return 0,false,5,3 end
+    kill(3409,"Blazeroar",30)
+    GetInstanceLockTimeRemaining=previousLock
+    assert(not DungeonChromieSession.fresh and #D.board("alcaz")==1)
+end
+print("OK: late entry after a boss, peer credit, mid-encounter entry and delayed lockout")
+
 -- Sunken Temple follows the same automatic start rule as every dungeon.
 do
     env.map,env.name=109,"The Temple of Atal'Hakkar"

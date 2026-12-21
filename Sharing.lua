@@ -43,6 +43,10 @@ C_Timer.NewTicker(0.18,function()
         or result==(codes.AddOnMessageLockdown or 11)) then return end
     table.remove(queue,1)
 end)
+-- Entry handshakes expire while long history transfers may still be queued.
+local function sendVisit(ch,...)
+    if enqueue(ch,nil,...) then table.insert(queue,1,table.remove(queue)) end
+end
 function D.sendPartyStart(map,stamp,ranked)
     -- Bypass the history queue so the other timers start together.
     local ch=partyChannel()
@@ -56,7 +60,7 @@ function D.sendPartyStart(map,stamp,ranked)
     end
 end
 function D.askForPull(r)
-    if D.groupSize()>1 then send(partyChannel(),"JOIN",r.map,r.enteredAt) end
+    if D.groupSize()>1 then sendVisit(partyChannel(),"JOIN",r.map,r.enteredAt) end
 end
 function D.shareSpec()
     send(partyChannel(),"P",UnitGUID("player"),D.ownSpec())
@@ -260,12 +264,20 @@ local function receive(msg,ch,sender)
                 if op=="GO" then
                     D.receivePartyStart(tonumber(t),tonumber(a),b=="1",UnitGUID(unit),c=="PULL")
                 elseif op=="JOIN" then
-                    if r and r.pull and r.start and not r.done and not r.outside and not r.changed
+                    if r and r.pull and r.start and not r.done and not r.outside
                         and not r.lateJoin and r.map==tonumber(t) and tonumber(a) and r.start<=tonumber(a) then
-                        send(ch,"ACTIVE",r.map,r.start,r.fresh and 1 or 0,a,r.deaths,UnitGUID(unit))
+                        local guid=UnitGUID(unit)
+                        local first=r.splits[1]
+                        local missed=first and r.start+first.at<tonumber(a) and not (r.seenInside and r.seenInside[guid])
+                        if missed then
+                            for _,m in ipairs(r.members) do
+                                if m.guid==guid then m.missedBoss=true end
+                            end
+                        end
+                        sendVisit(ch,"ACTIVE",r.map,r.start,r.fresh and not r.changed and 1 or 0,a,r.deaths,guid,missed and 1 or 0)
                     end
                 elseif e==UnitGUID("player") and integer(d,0,604800) and (b=="0" or b=="1") then
-                    D.joinPull(tonumber(t),integer(a,1,4294967295),b=="1",UnitGUID(unit),tonumber(c),tonumber(d))
+                    D.joinPull(tonumber(t),integer(a,1,4294967295),b=="1",UnitGUID(unit),tonumber(c),tonumber(d),extra=="1")
                 end
                 return
             end

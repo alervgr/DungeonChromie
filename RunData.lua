@@ -402,6 +402,7 @@ end
 -- still accept the original header, roster, splits and end marker.
 function D.memberData(m)
     local fields={}
+    if m.missedBoss then fields[#fields+1]="L" end
     if m.talents then fields[#fields+1]=(m.selfBuild and "T" or "I")..m.talents end
     local function append(key,v)
         fields[#fields+1]=key.."="..(v[1] or "-")..","..(v[2] or "-")
@@ -413,10 +414,12 @@ function D.memberData(m)
 end
 
 function D.mergeMemberData(m,data,run)
-    local talents,owner,stats,bossStats
+    local talents,owner,stats,bossStats,missedBoss
     for field in data:gmatch("[^;]+") do
         local tag=field:sub(1,1)
-        if tag=="T" or tag=="I" then
+        if field=="L" then
+            missedBoss=true
+        elseif tag=="T" or tag=="I" then
             talents,owner=field:sub(2),tag=="T"
             if talents:sub(1,1)=="@" then
                 if not D.decodeTrees(talents) then return end
@@ -446,6 +449,7 @@ function D.mergeMemberData(m,data,run)
             end
         end
     end
+    if missedBoss then m.missedBoss=true end
     if talents and (not m.talents or owner and not m.selfBuild or
         owner==(m.selfBuild==true) and talents>m.talents) then
         m.talents,m.selfBuild=talents,owner
